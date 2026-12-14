@@ -1,0 +1,1860 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TIM 2 — 3D AI Office | Jopoi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/gui/babylon.gui.min.js"></script>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100vw; height: 100vh; overflow: hidden; font-family: 'Inter', sans-serif; background: #0f172a; color: #f8fafc; }
+        #login-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #04060a; display: flex; align-items: center; justify-content: center; z-index: 100; overflow: hidden; }
+        #login-overlay .crt { position: absolute; inset: 0; pointer-events: none; z-index: 5;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,0.22) 0 1px, transparent 1px 3px); }
+        #login-overlay .vignette { position: absolute; inset: 0; pointer-events: none; z-index: 6;
+            background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%); }
+        .term-window { position: relative; z-index: 10; width: min(640px, 92vw); background: #0a0f16;
+            border: 1px solid #1d3a2d; border-radius: 12px; overflow: hidden;
+            box-shadow: 0 0 80px rgba(52,211,153,0.10), 0 24px 60px rgba(0,0,0,0.6); }
+        .term-titlebar { display: flex; align-items: center; gap: 7px; padding: 10px 14px;
+            background: #0d1420; border-bottom: 1px solid #1d3a2d; }
+        .term-titlebar .dot { width: 11px; height: 11px; border-radius: 50%; }
+        .dot.r { background: #f87171; } .dot.y { background: #fbbf24; } .dot.g { background: #34d399; }
+        .term-title { margin-left: 8px; font-family: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
+            font-size: 11px; color: #5b7a6b; }
+        .term-body { padding: 20px 22px 24px; font-family: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace; }
+        .dossier { display: flex; gap: 14px; align-items: center; border: 1px dashed #2a4a3a; border-radius: 10px;
+            padding: 12px 14px; margin-bottom: 16px; background: rgba(52,211,153,0.03); }
+        .dossier img { width: 58px; height: 58px; border-radius: 50%; object-fit: cover;
+            border: 2px solid #34d399; box-shadow: 0 0 14px rgba(52,211,153,0.45); }
+        .dossier-label { font-size: 10px; letter-spacing: 2px; color: #5b7a6b; }
+        .dossier-name { font-size: 16px; font-weight: 700; color: #a7f3d0; text-shadow: 0 0 10px rgba(52,211,153,0.5); }
+        .dossier-role { font-size: 11px; color: #7d9a8c; }
+        .dossier-stars { font-size: 11px; color: #fbbf24; letter-spacing: 3px; margin-top: 2px; }
+        .phosphor { color: #4ade80; text-shadow: 0 0 8px rgba(74,222,128,0.45); font-size: 12.5px; line-height: 1.75; min-height: 120px; }
+        .phosphor .ok { color: #6ee7b7; font-weight: 700; }
+        .phosphor .err { color: #f87171; text-shadow: 0 0 8px rgba(248,113,113,0.5); }
+        .prompt-line { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+        .prompt { color: #34d399; font-size: 12.5px; text-shadow: 0 0 8px rgba(74,222,128,0.45); white-space: nowrap; }
+        .term-input { flex: 1; background: transparent; border: none; outline: none; color: #a7f3d0;
+            font-family: inherit; font-size: 13px; text-shadow: 0 0 8px rgba(74,222,128,0.45); caret-color: #4ade80; min-width: 0; }
+        .term-hint { margin-top: 14px; font-size: 10.5px; color: #5b7a6b; letter-spacing: 1px; }
+        .term-hint .key { border: 1px solid #2a4a3a; border-radius: 4px; padding: 1px 7px; color: #a7f3d0; }
+        .blink { animation: tblink 1.1s steps(1) infinite; }
+        @keyframes tblink { 50% { opacity: 0; } }
+        #app-container { display: none; width: 100vw; height: 100vh; }
+        #sidebar { width: 380px; min-width: 380px; height: 100%; background: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; z-index: 20; box-shadow: 4px 0 24px rgba(0,0,0,0.4); }
+        #canvas-container { flex: 1; height: 100%; position: relative; background: #090d16; }
+        #renderCanvas { width: 100%; height: 100%; touch-action: none; display: block; outline: none; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <!-- LOGIN TERMINAL -->
+    <div id="login-overlay">
+        <div class="crt"></div>
+        <div class="vignette"></div>
+        <div class="term-window">
+            <div class="term-titlebar">
+                <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+                <span class="term-title">ceo@insan-ai: ~/command-center — secure shell</span>
+            </div>
+            <div class="term-body">
+                <div class="dossier">
+                    <img src="/game/founder.png" alt="CEO">
+                    <div>
+                        <div class="dossier-label">PERSONNEL FILE // CLEARANCE L5</div>
+                        <div class="dossier-name">Insan Dzikriyana</div>
+                        <div class="dossier-role">Founder &amp; CEO · @insistdz_</div>
+                        <div class="dossier-stars">★★★★★</div>
+                    </div>
+                </div>
+                <div id="boot-log" class="phosphor"></div>
+                <div id="login-form" style="display:none">
+                    <div class="prompt-line"><span class="prompt">ceo@command-center:~$</span><input type="text" id="userInput" class="term-input" placeholder="username" autocomplete="off" spellcheck="false"></div>
+                    <div class="prompt-line"><span class="prompt">ceo@command-center:~$</span><input type="password" id="passInput" class="term-input" placeholder="passkey"></div>
+                    <div class="term-hint">Tekan <span class="key">ENTER</span> untuk masuk <span class="blink">▊</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN APP -->
+    <div id="app-container">
+        <div id="sidebar">
+            <div class="p-5 border-b border-slate-700/80 bg-slate-900/50">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-blue-400 bg-blue-950 border border-blue-800 px-2.5 py-1 rounded-full">Multi-Agent System</span>
+                    <div id="office-clock" class="text-xs font-mono font-bold text-amber-400 bg-amber-950 border border-amber-800 px-2 py-0.5 rounded">🕒 00:00:00 WIB</div>
+                </div>
+                <div class="flex items-center justify-between">
+                    <h1 class="text-xl font-extrabold text-white">Live Server Control</h1>
+                    <button onclick="handleLogout()" title="Keluar" class="text-[10px] text-slate-400 hover:text-red-400 border border-slate-700 hover:border-red-500 rounded-lg px-2 py-1 transition-colors">⏻ Keluar</button>
+                </div>
+                <div class="mt-2 flex items-center gap-2 text-[10px] flex-wrap">
+                    <span class="text-amber-300 bg-amber-950 border border-amber-800 px-2 py-0.5 rounded-full font-bold">👑 Manager: Insan (Owner)</span>
+                    <span class="text-slate-500">→</span>
+                    <span class="text-blue-300 bg-blue-950 border border-blue-800 px-2 py-0.5 rounded-full font-bold">👔 Ketua: Dimas (PM)</span>
+                </div>
+                <a href="http://100.75.120.92:50391/game/" target="_blank" rel="noopener" title="Shortcut ke Dashboard Tim 1" class="mt-2 flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold rounded-lg px-2.5 py-2 transition-colors">🏢 Shortcut: Dashboard Tim 1 (50391) ↗</a>
+                <div class="mt-2 flex items-center justify-between bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5">
+                    <span class="text-[10px] font-bold text-slate-300">🚪 Tim ASEP/Rori: <span id="roriState" class="text-emerald-400">TERHUBUNG</span></span>
+                    <button id="roriToggle" onclick="toggleRori()" class="text-[10px] font-bold text-white bg-slate-700 hover:bg-slate-600 rounded-lg px-2 py-1 transition-colors">Tutup Akses</button>
+                </div>
+            </div>
+            <div class="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar">
+                <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4">
+                    <label class="block text-xs font-bold text-slate-300 uppercase mb-2">💬 Instruksi Tugas (WhatsApp / Web)</label>
+                    <textarea id="taskInput" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-slate-200 resize-none focus:outline-none focus:border-blue-500" placeholder="Contoh: Perbaiki error API database..."></textarea>
+                    <button onclick="sendTask()" class="w-full mt-3 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs py-2.5 px-4 rounded-lg shadow">🚀 Kirim ke Multi-Agent AI</button>
+                    <p class="mt-2 text-[10px] leading-relaxed text-slate-500">🎥 Kamera: seret = putar • roda mouse = zoom • klik-kanan seret = geser • <b class="text-slate-400">WASD / tombol panah</b> = jalan-jalan • <b class="text-slate-400">+ / −</b> = zoom</p>
+                </div>
+                <div class="space-y-2">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase">Status Agen & Pemikiran <span id="agent-count" class="text-blue-400"></span></h3>
+                    <div id="agent-list" class="space-y-2"></div>
+                </div>
+                <div>
+                    <h3 class="text-xs font-bold text-slate-400 uppercase mb-2">Log Pemikiran & Aktivitas</h3>
+                    <div id="log-container" class="bg-slate-950 border border-slate-800 rounded-lg p-3 h-32 overflow-y-auto space-y-1 text-[11px] font-mono text-slate-400">
+                        <div class="text-blue-400">[SYSTEM] Multi-Agent Engine siap di server...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="canvas-container"><canvas id="renderCanvas"></canvas></div>
+    </div>
+
+    <script>
+        let engine = null;
+        let roster = [];
+        let agentMap = {};
+        let ws = null;
+        let taskActive = false;
+        // state layar presentasi: diisi handler WS (level halaman), digambar dari dalam initScene
+        const pres = { phase: 'standby', task: '', result: '', checks: {} };
+        window.__presState = pres;
+        let presTexs = [];
+        let drawPresImpl = null;
+        function drawPres() { if (drawPresImpl) drawPresImpl(); }
+
+        // SIMPAN & PULIHKAN POSISI AGEN: refresh halaman TIDAK memindahkan siapa pun.
+        // Posisi, arah hadap, mode & status terakhir disimpan berkala, lalu dipulihkan
+        // persis seperti sebelum refresh (simpanan basi > 30 menit diabaikan).
+        const AGENT_STORE_KEY = 'aicmd_agents_v1';
+        let savedAgents = null;
+        function saveAgentStates() {
+            try {
+                const ids = Object.keys(agentMap);
+                if (!ids.length) return;
+                const nowS = performance.now() / 1000;
+                const data = { ts: Date.now(), taskActive, pres: {phase: pres.phase, task: pres.task, result: pres.result, checks: pres.checks}, agents: {} };
+                Object.values(agentMap).forEach(e => {
+                    data.agents[e.data.id] = {
+                        x: +e.node.position.x.toFixed(2), z: +e.node.position.z.toFixed(2),
+                        ry: +e.node.rotation.y.toFixed(3), face: +(e.faceRotY || 0).toFixed(3),
+                        mode: e.mode, think: !!e.thinking, status: e.statusText || '',
+                        tx: +(e.targetX || 0).toFixed(2), tz: +(e.targetZ || 0).toFixed(2),
+                        plan: e.plan || [],
+                        waitLeft: e.planWaitUntil ? Math.max(0, +(e.planWaitUntil - nowS).toFixed(2)) : 0,
+                    };
+                });
+                localStorage.setItem(AGENT_STORE_KEY, JSON.stringify(data));
+            } catch (err) {}
+        }
+        function loadAgentStates() {
+            try {
+                const raw = localStorage.getItem(AGENT_STORE_KEY);
+                if (!raw) return null;
+                const data = JSON.parse(raw);
+                if (!data || !data.agents || Date.now() - (data.ts || 0) > 30 * 60 * 1000) return null;
+                return data;
+            } catch (err) { return null; }
+        }
+        function applySavedState(e, sv) {
+            if (!sv) return;
+            e.node.position.set(sv.x, sv.mode === 'sit' ? 0.60 : 0.95, sv.z);
+            e.node.rotation.y = sv.ry || 0;
+            e.faceRotY = sv.face || e.workRotY;
+            // NYAMBUNG TOTAL: target jalan & sisa rencana ikut dipulihkan —
+            // yang lagi jalan tetap jalan, yang lagi antre aktivitas tetap lanjut.
+            e.targetX = (sv.tx !== undefined) ? sv.tx : sv.x;
+            e.targetZ = (sv.tz !== undefined) ? sv.tz : sv.z;
+            // _t0 dibuang: basis waktunya milik halaman lama, bisa menonaktifkan jalan keluar anti-macet
+            e.plan = Array.isArray(sv.plan) ? sv.plan.map(s => { const c = Object.assign({}, s); delete c._t0; return c; }) : [];
+            e.planWaitUntil = sv.waitLeft ? performance.now() / 1000 + sv.waitLeft : 0;
+            e.mode = sv.mode === 'sit' ? 'sit' : (sv.mode === 'move' ? 'move' : 'stand');
+            if (sv.status) e.setStatus(sv.status);
+            if (sv.think) e.setThinking(true);
+        }
+        setInterval(saveAgentStates, 2000);
+
+        // PENYESUAIAN PASCA-REFRESH: samakan keadaan halaman dengan keadaan tugas ASLI di server.
+        // Kalau tugas ternyata sudah selesai saat halaman mati/refresh, keadaan basi (pose presentasi,
+        // status "tugas aktif") dibersihkan & tim kembali ke kehidupan normal — tidak membeku selamanya.
+        function reconcileAfterLoad() {
+            fetch('/api/task-status').then(r => r.json()).then(st => {
+                if (st && st.active) {
+                    if (!taskActive) taskActive = true;   // ada tugas berjalan: ikut mode tugas, siaran WS yang menggerakkan
+                    return;
+                }
+                if (taskActive) {
+                    taskActive = false;
+                    pres.phase = 'standby'; pres.task = ''; pres.result = ''; pres.checks = {};
+                    drawPres();
+                    Object.values(agentMap).forEach(e => {
+                        e.setThinking(false); e.setStatus('😌 santai');
+                        e.plan.length = 0; e.goingToDesk = false;
+                        e.plan.push({t: 'walk', x: e.homeX, z: e.homeZ, home: true, st: '🚶 kembali duduk'}, {t: 'sit'});
+                    });
+                    saveAgentStates();
+                    appendLog('[SYSTEM] Keadaan disesuaikan: tidak ada tugas berjalan — tim kembali ke aktivitas normal.', 'text-blue-400');
+                } else if (pres.phase !== 'standby' && pres.phase !== 'selesai') {
+                    pres.phase = 'standby'; drawPres();
+                }
+            }).catch(() => {});
+        }
+        let messenger = null;
+        let lastMessenger = 0;
+        let lastIdleLife = 0;
+
+        // Teks indikator di bawah nama agen
+        const WORK_TEXTS = {
+            MUSE: "📋 menyusun rencana tim",
+            YOGA: "💻 menulis kode backend",
+            DEVI: "🎨 mendesain tampilan",
+            QC:   "🐞 menguji & mencari bug",
+            IT:   "🖥️ mengecek server",
+            UI:   "✏️ menggambar wireframe",
+            BA:   "📊 menganalisis kebutuhan",
+            SEC:  "🔍 mencari celah hacker"
+        };
+        const IDLE_TEXTS = ["☕ standby", "💬 ngobrol santai", "🧘 peregangan", "📱 cek notifikasi", "😌 istirahat sejenak", "🎧 dengerin musik"];
+        function randomIdle() { return IDLE_TEXTS[(Math.random() * IDLE_TEXTS.length) | 0]; }
+
+        // Pikiran batin khas tiap agen — masing-masing terasa punya kesadaran & karakter sendiri
+        const THOUGHTS = {
+            MUSE: ["💭 mikirin strategi tim…", "💭 Insan seneng nggak ya liat progres ini", "💭 besok briefing bahas apa ya", "💭 jadi ketua tuh seru juga", "💭 pengen tim makin kompak"],
+            YOGA: ["💭 bug kemarin kok bisa ya…", "💭 refactor dulu atau ngopi dulu?", "💭 kode rapi, hati tenang", "💭 deploy tanpa drama, amin", "💭 error ini nyebelin banget"],
+            DEVI: ["💭 warna ini cocok nggak ya…", "💭 pixel perfect itu wajib", "💭 font ini kurang sreg dikit", "💭 UI bagus bikin betah", "💭 animasi halus itu kepuasan"],
+            QC: ["💭 bug ngumpet di mana ya…", "💭 mode mata elang: ON", "💭 jangan sampai ada bug lolos", "💭 tes sekali lagi biar yakin", "💭 detail kecil itu penting"],
+            IT: ["💭 server aman terkendali", "💭 uptime 100% harga mati", "💭 jangan lupa backup…", "💭 jaringan lancar jaya", "💭 kabel ini rapi juga"],
+            UI: ["💭 sketsa tadi kurang apa ya", "💭 inspirasi datang tiba-tiba", "💭 gradasi ini manis juga", "💭 gambar ulang atau lanjut ya", "💭 estetika nomor satu"],
+            BA: ["💭 data hari ini cerita apa ya", "💭 tren minggu ini naik nih", "💭 grafik ini menarik…", "💭 angka nggak pernah bohong", "💭 hipotesis baru muncul"],
+            SEC: ["💭 semua pintu terkunci aman", "💭 jangan sampai ada celah", "💭 waspada itu murah", "💭 log hari ini bersih", "💭 keamanan tim prioritas"],
+        };
+        function randomIdleFor(e) {
+            const pool = (e && e.data && THOUGHTS[e.data.id]) || null;
+            if (pool && Math.random() < 0.6) return pool[(Math.random() * pool.length) | 0];
+            return randomIdle();
+        }
+        // Reaksi spontan pas ngobrol — biar terasa hidup
+        const REACTS = ["😂", "👍", "🙌", "wkwk iya bener 😄", "😄 asik nih", "🤣 parah sih"];
+
+        // Obrolan ringan antar agen (gantian bicara, teks muncul di bubble atas kepala)
+        const CHATS = [
+            ["Eh, kopi hari ini enak banget ☕", "Iya dong, aku yang racik 😎", "Pantesan, mantap!", "Besok bikinin lagi ya 😂"],
+            ["Server aman hari ini?", "Aman terkendali, uptime 100% 🔥", "Mantap, lanjut ngoding!", "Siap laksanakan 💪"],
+            ["Deadline minggu ini aman?", "Aman... kayaknya 😅", "KAYAKNYA?! 😱", "Tenang, aku backup kok wkwk"],
+            ["Udah makan belum?", "Belum nih, sibuk ngebug 🐞", "Makan dulu, bug bisa nunggu", "Siap, warteg dulu 🍛"],
+            ["Kok semangat banget hari ini?", "Abis gajian dong 💸", "Traktir atuh 😏", "Halah, modus! 😂"],
+            ["Denger-denger ada fitur baru?", "Iya, lagi aku desain ✏️", "Wih keren, gas!", "Doain nggak direvisi ya 🥲"],
+            ["WiFi kantor lemot ya?", "Udah aku restart routernya 📶", "Pantesan ngebut lagi", "Emang andalan 🖥️"],
+            ["Besok meeting jam berapa?", "Jam 8, briefing kayak biasa", "Jangan telat lagi ya 😴", "Siap, pasang alarm 5 biji ⏰"]
+        ];
+
+        // Rintangan (lingkaran): agen harus memutar, tidak boleh menembus
+        const OBSTACLES = [
+            {x: 0, z: 0, r: 3.0},                      // meja konferensi
+            {x: -15.3, z: -8.4, r: 1.15, desk: 0}, {x: -15.3, z: -2.8, r: 1.15, desk: 1},
+            {x: -15.3, z: 2.8, r: 1.15, desk: 2},  {x: -15.3, z: 8.4, r: 1.15, desk: 3},
+            {x: 15.3, z: -8.4, r: 1.15, desk: 4},  {x: 15.3, z: -2.8, r: 1.15, desk: 5},
+            {x: 15.3, z: 2.8, r: 1.15, desk: 6},   {x: 15.3, z: 8.4, r: 1.15, desk: 7},
+            {x: 16.3, z: 11.3, r: 0.6}, {x: -16.3, z: 11.3, r: 0.6}, {x: 16.3, z: -11.3, r: 0.6},      // tanaman
+            {x: -16.3, z: -11.3, r: 0.5},                              // dispenser
+            {x: 12.5, z: 10.9, r: 1.7},                                // sofa
+            {x: -13.5, z: 11.65, r: 1.8}                               // rak buku
+        ];
+
+        const badgeColor = {
+            PM:       ['#60a5fa', '#172554'],
+            Dev:      ['#34d399', '#064e3b'],
+            Test:     ['#22d3ee', '#155e75'],
+            Infra:    ['#fbbf24', '#78350f'],
+            Design:   ['#f472b6', '#831843'],
+            Analyst:  ['#fde047', '#713f12'],
+            Security: ['#f87171', '#7f1d1d']
+        };
+
+        // Penampilan tiap agen: wajah & pakaian berbeda-beda
+        const LOOKS = {
+            MUSE: {skin:'#e8b088', hair:'#1a1a1a', hairStyle:'short',  glasses:false, beard:false, pants:'#232a3a', tie:true},
+            YOGA: {skin:'#d19a6b', hair:'#1a1a1a', hairStyle:'short',  glasses:false, beard:false, pants:'#2e2a26', tie:false},
+            DEVI: {skin:'#f1c9a5', hair:'#7b4fa6', hairStyle:'hijab',  glasses:false, beard:false, pants:'#3a3f4a', tie:false},
+            QC:   {skin:'#e8b088', hair:'#3b2a20', hairStyle:'short',  glasses:true,  beard:false, pants:'#232a3a', tie:false},
+            IT:   {skin:'#a06a42', hair:'#1a1a1a', hairStyle:'bald',   glasses:false, beard:true,  pants:'#1f2937', tie:false},
+            UI:   {skin:'#f1c9a5', hair:'#d9b36a', hairStyle:'long',   glasses:false, beard:false, pants:'#3a3f4a', tie:false},
+            BA:   {skin:'#d19a6b', hair:'#9aa0a6', hairStyle:'short',  glasses:true,  beard:false, pants:'#2e2a26', tie:false},
+            SEC:  {skin:'#a06a42', hair:'#1a1a1a', hairStyle:'short',  glasses:false, beard:true,  pants:'#1f2937', tie:false}
+        };
+
+        function enterApp() {
+            document.getElementById("login-overlay").style.display = "none";
+            document.getElementById("app-container").style.display = "flex";
+            if (engine) engine.resize();
+            appendLog("Akses diberikan. Multi-Agent aktif.", "text-emerald-400 font-bold");
+        }
+
+        function handleLogin() {
+            const u = document.getElementById("userInput").value.trim();
+            const p = document.getElementById("passInput").value;
+            const log = document.getElementById("boot-log");
+            if (u === "insan" && p === "admin123") {
+                try { localStorage.setItem("aicmd_auth", JSON.stringify({ t: Date.now() })); } catch (e) {}
+                const d = document.createElement("div");
+                d.className = "ok";
+                d.textContent = "> AKSES DIBERIKAN — selamat datang kembali, CEO.";
+                log.appendChild(d);
+                document.getElementById("login-form").style.display = "none";
+                setTimeout(enterApp, 900);
+            } else {
+                const d = document.createElement("div");
+                d.className = "err";
+                d.textContent = "> AKSES DITOLAK — kredensial tidak cocok. Coba lagi.";
+                log.appendChild(d);
+                document.getElementById("passInput").value = "";
+                document.getElementById("passInput").focus();
+            }
+        }
+
+        function handleLogout() {
+            try { localStorage.removeItem("aicmd_auth"); } catch (e) {}
+            document.getElementById("app-container").style.display = "none";
+            document.getElementById("login-overlay").style.display = "flex";
+            document.getElementById("passInput").value = "";
+            document.getElementById("userInput").value = "";
+            document.getElementById("login-form").style.display = "block";
+            appendLog("Sesi ditutup.", "text-slate-500");
+        }
+
+        // GERBANG TIM ASEP/RORI — sakelar akses dashboard, dipegang Insan (Owner)
+        let roriEnabled = true;
+        function renderRoriState() {
+            const st = document.getElementById("roriState");
+            const btn = document.getElementById("roriToggle");
+            if (!st || !btn) return;
+            st.textContent = roriEnabled ? "TERHUBUNG" : "TERPUTUS";
+            st.className = roriEnabled ? "text-emerald-400" : "text-red-400";
+            btn.textContent = roriEnabled ? "Tutup Akses" : "Buka Akses";
+        }
+        function loadRoriState() {
+            try {
+                fetch("/api/rori-access").then(r => r.json()).then(d => {
+                    roriEnabled = !!d.enabled; renderRoriState();
+                }).catch(() => {});
+            } catch (e) {}
+        }
+        function toggleRori() {
+            const target = !roriEnabled;
+            try {
+                fetch("/api/rori-access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: target }) })
+                    .then(r => r.json()).then(d => {
+                        if (d && d.status === "success") {
+                            roriEnabled = !!d.enabled; renderRoriState();
+                            appendLog(roriEnabled ? "🚪 Akses Tim ASEP/Rori DIBUKA oleh Insan." : "⛔ Akses Tim ASEP/Rori DITUTUP oleh Insan — tugas mereka akan ditolak.", roriEnabled ? "text-emerald-400 font-bold" : "text-red-400 font-bold");
+                        }
+                    }).catch(() => {});
+            } catch (e) {}
+        }
+        loadRoriState();
+
+        function runBoot() {
+            const lines = [
+                "> Menghubungkan ke insan-ai via secure channel .......... OK",
+                "> Memuat modul AI: 8 agen tim ........................... OK",
+                "> Verifikasi sidik akses CEO ............................. OK",
+                "",
+                "── IDENTIFIKASI DIPERLUKAN ──"
+            ];
+            const log = document.getElementById("boot-log");
+            let i = 0;
+            (function next() {
+                if (i < lines.length) {
+                    const d = document.createElement("div");
+                    d.textContent = lines[i] || " ";
+                    log.appendChild(d);
+                    i++;
+                    setTimeout(next, 260);
+                } else {
+                    document.getElementById("login-form").style.display = "block";
+                    document.getElementById("userInput").focus();
+                }
+            })();
+        }
+
+        // Sesi tersimpan: kalau sudah login < 30 hari, langsung masuk tanpa login ulang
+        (function checkSavedSession() {
+            let ok = false;
+            try {
+                const raw = localStorage.getItem("aicmd_auth");
+                if (raw && (Date.now() - JSON.parse(raw).t) < 30 * 24 * 3600 * 1000) ok = true;
+                else localStorage.removeItem("aicmd_auth");
+            } catch (e) {}
+            if (ok) { enterApp(); } else { runBoot(); }
+        })();
+
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" && document.getElementById("login-overlay").style.display !== "none") {
+                handleLogin();
+            }
+        });
+
+        function appendLog(msg, color = 'text-slate-300') {
+            const container = document.getElementById('log-container');
+            const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const item = document.createElement('div');
+            item.className = color;
+            item.innerHTML = `<span>[${time}]</span> ${msg}`;
+            container.appendChild(item);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function setBadge(e, txt) { e.badgeEl.textContent = txt; }
+
+        function buildAgentList() {
+            const list = document.getElementById('agent-list');
+            document.getElementById('agent-count').textContent = `(${roster.length} agen)`;
+            list.innerHTML = roster.map(a => {
+                const c = badgeColor[a.division] || ['#94a3b8', '#1e293b'];
+                return `<div class="bg-slate-900/40 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
+                    <span class="text-xs text-slate-200 font-bold">${a.emoji} ${a.name} <span class="text-slate-500 font-normal">(${a.division} · ${a.title})</span></span>
+                    <span id="badge-${a.id}" class="text-[9px] font-semibold px-1.5 py-0.5 rounded border" style="color:${c[0]};background:${c[1]};border-color:${c[0]}55">SIAGA</span>
+                </div>`;
+            }).join('');
+        }
+
+        function mat(scene, id, color) {
+            const m = new BABYLON.StandardMaterial(id, scene);
+            m.diffuseColor = color;
+            return m;
+        }
+
+        // Manusia kartun: wajah & pakaian berbeda per agen (origin di pinggul)
+        function createAgent(a, scene, advancedTexture, idx) {
+            const look = LOOKS[a.id] || LOOKS.MUSE;
+            const node = new BABYLON.TransformNode(a.id);
+            const skin = BABYLON.Color3.FromHexString(look.skin);
+            const shirtC = new BABYLON.Color3(a.color[0], a.color[1], a.color[2]);
+            const pantsC = BABYLON.Color3.FromHexString(look.pants);
+            const hairC = BABYLON.Color3.FromHexString(look.hair);
+            const shirtM = mat(scene, a.id + "shirt", shirtC);
+            const pantsM = mat(scene, a.id + "pants", pantsC);
+            const skinM = mat(scene, a.id + "skin", skin);
+            const hairM = mat(scene, a.id + "hair", hairC);
+            const darkM = mat(scene, a.id + "dark", new BABYLON.Color3(0.08, 0.09, 0.12));
+
+            // bayangan
+            const shadow = BABYLON.MeshBuilder.CreateDisc(a.id + "s", {radius: 0.5}, scene);
+            shadow.rotation.x = Math.PI / 2; shadow.position.y = 0.02; shadow.parent = node;
+            const sm = mat(scene, a.id + "sm", new BABYLON.Color3(0, 0, 0)); sm.alpha = 0.35;
+            shadow.material = sm;
+
+            // pinggul
+            const pelvis = BABYLON.MeshBuilder.CreateBox(a.id + "pl", {width: 0.34, height: 0.18, depth: 0.24}, scene);
+            pelvis.position.y = 0.0; pelvis.parent = node; pelvis.material = pantsM;
+
+            // KAKI: paha (pivot pinggul) + betis (pivot lutut) + sepatu
+            const legs = [];
+            [-1, 1].forEach(s => {
+                const hip = new BABYLON.TransformNode(a.id + "hip" + s);
+                hip.position.set(0.11 * s, -0.04, 0); hip.parent = node;
+                const thigh = BABYLON.MeshBuilder.CreateCapsule(a.id + "th" + s, {radius: 0.095, height: 0.3}, scene);
+                thigh.position.y = -0.22; thigh.parent = hip; thigh.material = pantsM;
+                const knee = new BABYLON.TransformNode(a.id + "knee" + s);
+                knee.position.y = -0.44; knee.parent = hip;
+                const calf = BABYLON.MeshBuilder.CreateCapsule(a.id + "cf" + s, {radius: 0.075, height: 0.3}, scene);
+                calf.position.y = -0.2; calf.parent = knee; calf.material = pantsM;
+                const shoe = BABYLON.MeshBuilder.CreateBox(a.id + "sh" + s, {width: 0.16, height: 0.09, depth: 0.32}, scene);
+                shoe.position.set(0, -0.42, 0.05); shoe.parent = knee; shoe.material = darkM;
+                legs.push({hip, knee});
+            });
+
+            // badan (kemeja warna divisi)
+            const torso = BABYLON.MeshBuilder.CreateCapsule(a.id + "to", {radius: 0.24, height: 0.5}, scene);
+            torso.position.y = 0.42; torso.parent = node; torso.material = shirtM;
+
+            // dasi untuk PM
+            if (look.tie) {
+                const tie = BABYLON.MeshBuilder.CreateBox(a.id + "tie", {width: 0.09, height: 0.32, depth: 0.03}, scene);
+                tie.position.set(0, 0.48, 0.235); tie.parent = node;
+                tie.material = mat(scene, a.id + "tiem", new BABYLON.Color3(0.55, 0.12, 0.15));
+            }
+
+            // TANGAN: lengan (pivot bahu) + telapak
+            const arms = [];
+            [-1, 1].forEach(s => {
+                const sh = new BABYLON.TransformNode(a.id + "sh" + s);
+                sh.position.set(0.33 * s, 0.62, 0); sh.parent = node;
+                const arm = BABYLON.MeshBuilder.CreateCapsule(a.id + "am" + s, {radius: 0.07, height: 0.36}, scene);
+                arm.position.y = -0.24; arm.parent = sh; arm.material = shirtM;
+                const hand = BABYLON.MeshBuilder.CreateSphere(a.id + "ha" + s, {diameter: 0.13}, scene);
+                hand.position.y = -0.5; hand.parent = sh; hand.material = skinM;
+                arms.push({sh});
+            });
+
+            // leher + kepala
+            const neck = BABYLON.MeshBuilder.CreateCylinder(a.id + "nk", {height: 0.1, diameter: 0.09}, scene);
+            neck.position.y = 0.78; neck.parent = node; neck.material = skinM;
+            const head = BABYLON.MeshBuilder.CreateSphere(a.id + "h", {diameter: 0.46}, scene);
+            head.position.y = 1.06; head.parent = node; head.material = skinM;
+
+            // mata
+            [-1, 1].forEach(s => {
+                const eye = BABYLON.MeshBuilder.CreateSphere(a.id + "e" + s, {diameter: 0.075}, scene);
+                eye.position.set(0.1 * s, 1.10, 0.195); eye.parent = node; eye.material = darkM;
+            });
+            // senyum (kurva)
+            const smilePath = BABYLON.Curve3.CreateQuadraticBezier(
+                new BABYLON.Vector3(-0.07, 0.02, 0),
+                new BABYLON.Vector3(0, -0.04, 0),
+                new BABYLON.Vector3(0.07, 0.02, 0), 10).getPoints();
+            const smile = BABYLON.MeshBuilder.CreateTube(a.id + "sm2", {path: smilePath, radius: 0.011, tessellation: 8}, scene);
+            smile.position.set(0, 1.01, 0.21); smile.parent = node; smile.material = darkM;
+
+            // rambut / hijab / gaya kepala
+            if (look.hairStyle === 'hijab') {
+                const hj = BABYLON.MeshBuilder.CreateSphere(a.id + "hj", {diameter: 0.58}, scene);
+                hj.position.set(0, 1.16, -0.07); hj.parent = node; hj.material = hairM;
+                const drape = BABYLON.MeshBuilder.CreateCylinder(a.id + "dr", {height: 0.42, diameterTop: 0.5, diameterBottom: 0.62}, scene);
+                drape.position.y = 0.72; drape.parent = node; drape.material = hairM;
+            } else if (look.hairStyle === 'long') {
+                const hr = BABYLON.MeshBuilder.CreateSphere(a.id + "hr", {diameter: 0.5}, scene);
+                hr.position.set(0, 1.16, -0.05); hr.parent = node; hr.material = hairM;
+                const back = BABYLON.MeshBuilder.CreateBox(a.id + "hb", {width: 0.34, height: 0.5, depth: 0.14}, scene);
+                back.position.set(0, 0.92, -0.22); back.parent = node; back.material = hairM;
+            } else if (look.hairStyle === 'short') {
+                const hr = BABYLON.MeshBuilder.CreateSphere(a.id + "hr", {diameter: 0.48}, scene);
+                hr.scaling.set(1.02, 0.72, 1.02); hr.position.set(0, 1.2, -0.03); hr.parent = node; hr.material = hairM;
+            } // bald: tanpa rambut
+
+            // kacamata
+            if (look.glasses) {
+                [-1, 1].forEach(s => {
+                    const lens = BABYLON.MeshBuilder.CreateTorus(a.id + "gl" + s, {diameter: 0.13, thickness: 0.014, tessellation: 12}, scene);
+                    lens.position.set(0.105 * s, 1.11, 0.2); lens.parent = node;
+                    lens.material = mat(scene, a.id + "glm" + s, new BABYLON.Color3(0.2, 0.2, 0.22));
+                });
+                const bridge = BABYLON.MeshBuilder.CreateBox(a.id + "gb", {width: 0.07, height: 0.014, depth: 0.014}, scene);
+                bridge.position.set(0, 1.11, 0.2); bridge.parent = node;
+                bridge.material = mat(scene, a.id + "gbm", new BABYLON.Color3(0.2, 0.2, 0.22));
+            }
+
+            // jenggot
+            if (look.beard) {
+                const bd = BABYLON.MeshBuilder.CreateBox(a.id + "bd", {width: 0.2, height: 0.13, depth: 0.08}, scene);
+                bd.position.set(0, 0.9, 0.16); bd.parent = node; bd.material = hairM;
+            }
+
+            // label nama + indikator status di bawahnya (tanpa background)
+            const rect = new BABYLON.GUI.Rectangle();
+            rect.width = "150px"; rect.height = "44px"; rect.cornerRadius = 8;
+            rect.background = "transparent"; rect.color = "transparent"; rect.thickness = 0;
+            advancedTexture.addControl(rect); rect.linkWithMesh(head); rect.linkOffsetY = -58;
+            const label = new BABYLON.GUI.TextBlock();
+            label.text = `${a.emoji} ${a.name} (${a.division})`; label.color = "white"; label.fontSize = 11; label.fontStyle = "bold";
+            label.textVerticalAlignment = BABYLON.GUI.Control.VERTICAL_ALIGNMENT_TOP;
+            label.paddingTop = "3px";
+            label.shadowColor = "rgba(0,0,0,0.95)"; label.shadowBlur = 5;
+            rect.addControl(label);
+            const statusEl = new BABYLON.GUI.TextBlock();
+            statusEl.text = "☕ standby"; statusEl.color = "#a7f3d0"; statusEl.fontSize = 9;
+            statusEl.textVerticalAlignment = BABYLON.GUI.Control.VERTICAL_ALIGNMENT_BOTTOM;
+            statusEl.paddingBottom = "3px";
+            statusEl.shadowColor = "rgba(0,0,0,0.95)"; statusEl.shadowBlur = 5;
+            rect.addControl(statusEl);
+
+            // bubble berpikir / berbicara (kompak, tinggi menyesuaikan isi)
+            const thought = new BABYLON.GUI.Rectangle();
+            thought.width = "160px"; thought.height = "34px"; thought.cornerRadius = 13;
+            thought.background = "rgba(255,255,255,0.96)"; thought.color = "#cbd5e1";
+            thought.isVisible = false;
+            advancedTexture.addControl(thought); thought.linkWithMesh(head); thought.linkOffsetY = -100;
+            const thoughtTxt = new BABYLON.GUI.TextBlock();
+            thoughtTxt.text = "💭"; thoughtTxt.fontSize = 16; thoughtTxt.color = "#0f172a";
+            thoughtTxt.textWrapping = BABYLON.GUI.TextWrapping.WordWrap;
+            thoughtTxt.lineSpacing = "2px";
+            thought.addControl(thoughtTxt);
+
+            return {
+                data: a, idx, node, head, arms, legs, thought, thoughtTxt, statusEl,
+                badgeEl: document.getElementById('badge-' + a.id),
+                homeX: 0, homeZ: 0, homeRotY: 0,
+                tableX: 0, tableZ: 0, tableRotY: 0,
+                targetX: 0, targetZ: 0,
+                mode: 'sit', thinking: false, plan: [], planWaitUntil: 0,
+                sayUntil: 0, sayText: '', nextIdle: 0, avoidSide: 0, boostUntil: 0,
+                deskIdx: -1, workX: 0, workZ: 0, workRotY: 0, faceRotY: 0, goingToDesk: false,
+                setThinking(on) { this.thought.isVisible = on || this.sayUntil > performance.now() / 1000; this.thinking = on; },
+                setStatus(txt) { this.statusText = txt; if (this.statusEl) this.statusEl.text = txt; },
+                say(txt, s) {
+                    this.sayText = txt;
+                    this.sayUntil = performance.now() / 1000 + s;
+                    this.thoughtTxt.fontSize = 10;
+                    // ukuran bubble menyesuaikan panjang teks: teks selalu tampil utuh, tidak kepotong
+                    const lines = Math.max(1, Math.ceil(String(txt).length / 25));
+                    this.thought.height = (18 + lines * 13) + "px";
+                    this.thought.isVisible = true;
+                },
+                strike() {
+                    // EFEK PETIR: sambaran zigzag dari atas ruangan ke agen — tanda dia baru ditugaskan!
+                    try {
+                        const px = this.node.position.x, pz = this.node.position.z;
+                        const top = 7.4, bot = 2.3, segs = 7;
+                        const stamp = this.data.id + Date.now();
+                        const boltMat = new BABYLON.StandardMaterial("boltM" + stamp, scene);
+                        boltMat.emissiveColor = new BABYLON.Color3(1, 0.92, 0.35);
+                        boltMat.disableLighting = true;
+                        const parts = [];
+                        let prev = new BABYLON.Vector3(px, top, pz);
+                        for (let i = 1; i <= segs; i++) {
+                            const t = i / segs;
+                            const off = i === segs ? 0 : (Math.random() - 0.5) * 0.55;
+                            const p = new BABYLON.Vector3(px + off, top + (bot - top) * t, pz + (Math.random() - 0.5) * 0.3);
+                            const len = BABYLON.Vector3.Distance(prev, p);
+                            const seg = BABYLON.MeshBuilder.CreateCylinder("boltSeg", {height: len, diameter: 0.055, tessellation: 5}, scene);
+                            seg.position.copyFromFloats((prev.x + p.x) / 2, (prev.y + p.y) / 2, (prev.z + p.z) / 2);
+                            seg.material = boltMat;
+                            const dir = p.subtract(prev).normalize();
+                            seg.rotationQuaternion = BABYLON.Quaternion.FromUnitVectorsToRef(new BABYLON.Vector3(0, 1, 0), dir, new BABYLON.Quaternion());
+                            parts.push(seg);
+                            prev = p;
+                        }
+                        const flash = BABYLON.MeshBuilder.CreateSphere("boltFlash", {diameter: 0.55}, scene);
+                        flash.position.set(px, 2.15, pz);
+                        const flashMat = new BABYLON.StandardMaterial("boltFM" + stamp, scene);
+                        flashMat.emissiveColor = new BABYLON.Color3(1, 0.95, 0.45); flashMat.alpha = 0.8; flashMat.disableLighting = true;
+                        flash.material = flashMat;
+                        parts.push(flash);
+                        setTimeout(() => { parts.forEach(m => { try { m.dispose(); } catch (e) {} }); try { boltMat.dispose(); flashMat.dispose(); } catch (e) {} }, 380);
+                        window.__lastStrike = {agent: this.data.id, at: performance.now()};
+                    } catch (e) {}
+                    this.boostUntil = performance.now() / 1000 + 6;   // mode kilat: jalan jauh lebih cepat
+                    this.say('⚡', 1.2);
+                },
+                moveTo(tx, tz) { this.targetX = tx; this.targetZ = tz; if (this.mode !== 'move') this.mode = 'move'; },
+                standUp() { this.mode = 'stand'; },
+                sitDown() { this.mode = 'sit'; this.setThinking(false); }
+            };
+        }
+
+        // Meja konferensi bundar + 8 kursi
+        function createConferenceTable(scene) {
+            const topM = mat(scene, "ctop", new BABYLON.Color3(0.13, 0.14, 0.18));
+            const darkM = mat(scene, "cbase", new BABYLON.Color3(0.15, 0.15, 0.17));
+
+            const top = BABYLON.MeshBuilder.CreateCylinder("ctable", {height: 0.12, diameter: 6.0, tessellation: 48}, scene);
+            top.position.y = 0.78; top.material = topM;
+
+            const ped = BABYLON.MeshBuilder.CreateCylinder("cped", {height: 0.72, diameter: 1.2, tessellation: 24}, scene);
+            ped.position.y = 0.39; ped.material = darkM;
+
+            const base = BABYLON.MeshBuilder.CreateCylinder("cbase2", {height: 0.08, diameter: 2.2, tessellation: 24}, scene);
+            base.position.y = 0.04; base.material = darkM;
+
+            // hologram di tengah meja
+            const hb = BABYLON.MeshBuilder.CreateCylinder("hbase", {height: 0.1, diameter: 0.5, tessellation: 24}, scene);
+            hb.position.y = 0.89; hb.material = darkM;
+            const holo = BABYLON.MeshBuilder.CreateSphere("holo", {diameter: 0.55}, scene);
+            holo.position.y = 1.45;
+            const holoM = new BABYLON.StandardMaterial("holom", scene);
+            holoM.emissiveColor = new BABYLON.Color3(0.3, 0.8, 1.0);
+            holoM.alpha = 0.75;
+            holo.material = holoM;
+            return holo;
+        }
+
+        function createChair(x, z, rotY, scene, n) {
+            const g = new BABYLON.TransformNode("chair" + n);
+            g.position.set(x, 0, z); g.rotation.y = rotY;
+            const cmat = mat(scene, "chm" + n, new BABYLON.Color3(0.22, 0.22, 0.25));
+            const legM = mat(scene, "chlm" + n, new BABYLON.Color3(0.55, 0.57, 0.60));
+            const seat = BABYLON.MeshBuilder.CreateBox("chst" + n, {width: 0.62, height: 0.09, depth: 0.62}, scene);
+            seat.position.y = 0.5; seat.parent = g; seat.material = cmat;
+            const back = BABYLON.MeshBuilder.CreateBox("chb" + n, {width: 0.62, height: 0.7, depth: 0.09}, scene);
+            back.position.set(0, 0.95, -0.32); back.parent = g; back.material = cmat;
+            [[-0.26, -0.26], [0.26, -0.26], [-0.26, 0.26], [0.26, 0.26]].forEach(([lx, lz]) => {
+                const leg = BABYLON.MeshBuilder.CreateBox("chl" + n + lx + lz, {width: 0.07, height: 0.5, depth: 0.07}, scene);
+                leg.position.set(lx, 0.25, lz); leg.parent = g; leg.material = legM;
+            });
+        }
+
+        // Meja kerja + laptop menyala + kursi
+        function createLaptopDesk(x, z, rotY, scene, n) {
+            const g = new BABYLON.TransformNode("ldesk" + n);
+            g.position.set(x, 0, z); g.rotation.y = rotY;
+            const topM = mat(scene, "ldtm" + n, new BABYLON.Color3(0.17, 0.16, 0.19));
+            const darkM = mat(scene, "lddm" + n, new BABYLON.Color3(0.11, 0.11, 0.12));
+
+            const top = BABYLON.MeshBuilder.CreateBox("ldtop" + n, {width: 1.9, height: 0.08, depth: 0.95}, scene);
+            top.position.y = 0.76; top.parent = g; top.material = topM;
+            [[-0.85, -0.38], [0.85, -0.38], [-0.85, 0.38], [0.85, 0.38]].forEach(([lx, lz]) => {
+                const leg = BABYLON.MeshBuilder.CreateBox("ldl" + n + lx + lz, {width: 0.07, height: 0.76, depth: 0.07}, scene);
+                leg.position.set(lx, 0.38, lz); leg.parent = g; leg.material = darkM;
+            });
+
+            // laptop
+            const lbase = BABYLON.MeshBuilder.CreateBox("lb" + n, {width: 0.55, height: 0.035, depth: 0.38}, scene);
+            lbase.position.set(0, 0.82, 0.05); lbase.parent = g; lbase.material = darkM;
+            const lscr = BABYLON.MeshBuilder.CreateBox("ls" + n, {width: 0.55, height: 0.36, depth: 0.025}, scene);
+            lscr.position.set(0, 0.98, -0.14); lscr.rotation.x = -0.22; lscr.parent = g; lscr.material = darkM;
+            const glow = BABYLON.MeshBuilder.CreatePlane("lg" + n, {width: 0.5, height: 0.31}, scene);
+            glow.position.set(0, 0.985, -0.125); glow.rotation.x = -0.22; glow.parent = g;
+            const glowM = new BABYLON.StandardMaterial("lgm" + n, scene);
+            const hues = [[0.45, 0.75, 1.0], [0.55, 0.85, 1.0], [0.65, 0.80, 1.0]];
+            const hu = hues[n % 3];
+            glowM.emissiveColor = new BABYLON.Color3(hu[0], hu[1], hu[2]);
+            glow.material = glowM;
+
+            // Kursi kerja TIDAK dibuat di sini: kursi resmi tiap meja adalah kursi tunggal
+            // dari createChair di posisi (chairX, chairZ) — persis titik agen duduk.
+            // (Dulu ada kursi bawaan meja di offset lokal yang posisinya tidak sama dengan
+            // titik duduk agen, jadi kursinya dobel/geser dan agen terlihat duduk tidak pas.)
+        }
+
+        function initScene() {
+            const canvas = document.getElementById("renderCanvas");
+            engine = new BABYLON.Engine(canvas, true);
+
+            const scene = new BABYLON.Scene(engine);
+            scene.clearColor = new BABYLON.Color3(0.03, 0.05, 0.10);
+            // Kamera default WAJIB menghadap dinding pajangan (foto founder, plang, TV, bendera di z=-12):
+            // alpha kecil = kamera di sisi +Z memandang ke -Z. (Dulu alpha besar bikin semua pajangan di luar pandangan!)
+            const camera = new BABYLON.ArcRotateCamera("Camera", 0.42, Math.PI / 2.35, 15, new BABYLON.Vector3(0, 1.6, -1), scene);
+            camera.inertia = 0.55;                 // orbit terasa langsung, tidak melayang
+            camera.angularSensibilityX = 800;
+            camera.angularSensibilityY = 800;
+            camera.wheelPrecision = 20;            // zoom lebih responsif
+            camera.panningSensibility = 600;
+            // KAMERA BEBAS: orbit 360 derajat penuh, zoom jauh/dekat, geser ke mana-mana
+            camera.lowerRadiusLimit = 5;
+            camera.upperRadiusLimit = 40;
+            camera.lowerBetaLimit = 0.12;
+            camera.upperBetaLimit = 1.52;
+            camera.attachControl(canvas, true);
+
+            // KONTROL KAMERA KEYBOARD: WASD / tombol panah = geser pandang (maju-mundur-samping),
+            // +/- = zoom. Roda mouse tetap buat zoom, seret buat putar, klik-kanan seret buat geser.
+            const keysDown = {};
+            window.addEventListener('keydown', (ev) => {
+                const tag = (ev.target && ev.target.tagName) || '';
+                if (tag === 'INPUT' || tag === 'TEXTAREA') return;   // jangan rebut tombol pas ngetik tugas
+                keysDown[ev.code] = true;
+                if (ev.code.startsWith('Arrow')) ev.preventDefault();
+            });
+            window.addEventListener('keyup', (ev) => { keysDown[ev.code] = false; });
+            window.__cam = camera;          // kait buat pengujian otomatis
+            window.__camKeys = keysDown;
+
+            const advancedTexture = BABYLON.GUI.AdvancedDynamicTexture.CreateFullscreenUI("UI");
+
+            const hemi = new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0, 1, 0), scene);
+            hemi.intensity = 0.5;
+            const p1 = new BABYLON.PointLight("p1", new BABYLON.Vector3(-11, 6.5, 4), scene);
+            p1.diffuse = new BABYLON.Color3(1, 0.9, 0.75); p1.intensity = 0.3;
+            const p2 = new BABYLON.PointLight("p2", new BABYLON.Vector3(11, 6.5, 4), scene);
+            p2.diffuse = new BABYLON.Color3(0.6, 0.8, 1); p2.intensity = 0.3;
+
+            // lantai marmer mewah — RUANGAN BARU LEBIH BESAR: 34 x 24
+            const floor = BABYLON.MeshBuilder.CreateBox("f", {width: 34, height: 0.2, depth: 24}, scene);
+            const fmat = new BABYLON.StandardMaterial("fm", scene);
+            fmat.diffuseColor = new BABYLON.Color3(0.15, 0.15, 0.18);
+            fmat.specularColor = new BABYLON.Color3(0.65, 0.65, 0.72);
+            fmat.specularPower = 64;
+            floor.material = fmat; floor.position.y = -0.1;
+
+            // karpet modern abu hangat
+            const carpet = BABYLON.MeshBuilder.CreateDisc("carpet", {radius: 7.2, tessellation: 48}, scene);
+            carpet.rotation.x = Math.PI / 2; carpet.position.set(0, 0.012, 0);
+            const cmat = new BABYLON.StandardMaterial("cmat", scene);
+            cmat.diffuseColor = new BABYLON.Color3(0.12, 0.14, 0.19);
+            carpet.material = cmat;
+
+            // TEMBOK SOLID BERWARNA full 4 sisi — dinding beneran (box), kamera dikunci di dalam ruangan
+            const wmat = new BABYLON.StandardMaterial("wmat", scene);
+            wmat.diffuseColor = new BABYLON.Color3(0.13, 0.14, 0.19);        // tema DARK-TECH: arang kebiruan
+            const wmatBack = new BABYLON.StandardMaterial("wmatb", scene);
+            wmatBack.diffuseColor = new BABYLON.Color3(0.06, 0.07, 0.11);    // dinding aksen DARK-TECH: nyaris hitam
+            const trimM = new BABYLON.StandardMaterial("trimm", scene);
+            trimM.diffuseColor = new BABYLON.Color3(0.10, 0.10, 0.11);
+            trimM.specularColor = new BABYLON.Color3(0.45, 0.45, 0.5);
+            const wallBox = (name, w, h, d, x, y, z, m) => {
+                const b = BABYLON.MeshBuilder.CreateBox(name, {width: w, height: h, depth: d}, scene);
+                b.position.set(x, y, z); b.material = m; return b;
+            };
+            wallBox("wallBack", 34.6, 8, 0.3, 0, 4, -12.15, wmatBack);
+            wallBox("wallFront", 34.6, 8, 0.3, 0, 4, 12.15, wmat);
+            wallBox("wallLeft", 0.3, 8, 24.6, -17.15, 4, 0, wmat);
+            wallBox("wallRight", 0.3, 8, 24.6, 17.15, 4, 0, wmat);
+            // lis emas horizontal di semua dinding (desain panel)
+            [[0, -11.96, 34, 0], [0, 11.96, 34, 0], [-16.96, 0, 24, 1], [16.96, 0, 24, 1]].forEach(([px, pz, len, rot], ti) => {
+                [1.05, 6.9].forEach((ty) => {
+                    const t = rot === 0
+                        ? wallBox("trim" + ti + "_" + ty, len, 0.1, 0.08, px, ty, pz, trimM)
+                        : wallBox("trim" + ti + "_" + ty, 0.08, 0.1, len, px, ty, pz, trimM);
+                });
+            });
+            // bingkai panel dekoratif di dinding kiri & kanan
+            [-1, 1].forEach((side) => {
+                [-6, 0, 6].forEach((cz) => {
+                    const bx = side * 16.95;
+                    wallBox("pf_t", 0.07, 0.09, 4.4, bx, 5.15, cz, trimM);
+                    wallBox("pf_b", 0.07, 0.09, 4.4, bx, 2.15, cz, trimM);
+                    wallBox("pf_l", 0.07, 3.0, 0.09, bx, 3.65, cz - 2.2, trimM);
+                    wallBox("pf_r", 0.07, 3.0, 0.09, bx, 3.65, cz + 2.2, trimM);
+                });
+            });
+            // LAMPU GARIS (LED strip) keliling ruangan: di pertemuan tembok-plafon & di lis bawah
+            const ledM = new BABYLON.StandardMaterial("ledm", scene);
+            ledM.emissiveColor = new BABYLON.Color3(0.35, 0.85, 1.0);
+            wallBox("ledB1", 34, 0.07, 0.07, 0, 7.55, -11.95, ledM);
+            wallBox("ledF1", 34, 0.07, 0.07, 0, 7.55, 11.95, ledM);
+            wallBox("ledL1", 0.07, 0.07, 24, -16.95, 7.55, 0, ledM);
+            wallBox("ledR1", 0.07, 0.07, 24, 16.95, 7.55, 0, ledM);
+            wallBox("ledB2", 34, 0.05, 0.05, 0, 0.35, -11.95, ledM);
+            wallBox("ledF2", 34, 0.05, 0.05, 0, 0.35, 11.95, ledM);
+            wallBox("ledL2", 0.05, 0.05, 24, -16.95, 0.35, 0, ledM);
+            wallBox("ledR2", 0.05, 0.05, 24, 16.95, 0.35, 0, ledM);
+            // jendela dekoratif di dinding depan (bingkai emas + kaca menyala lembut)
+            const glassM = new BABYLON.StandardMaterial("glassm", scene);
+            glassM.emissiveColor = new BABYLON.Color3(0.20, 0.30, 0.45);
+            glassM.diffuseColor = new BABYLON.Color3(0.12, 0.18, 0.28);
+            [-9.5, 0, 9.5].forEach((wx) => {
+                const g = BABYLON.MeshBuilder.CreatePlane("win", {width: 4.0, height: 2.8}, scene);
+                g.position.set(wx, 4.3, 11.97); g.rotation.y = Math.PI; g.material = glassM;
+                wallBox("wf_t", 4.3, 0.12, 0.1, wx, 5.82, 11.94, trimM);
+                wallBox("wf_b", 4.3, 0.12, 0.1, wx, 2.78, 11.94, trimM);
+                wallBox("wf_l", 0.12, 3.1, 0.1, wx - 2.12, 4.3, 11.94, trimM);
+                wallBox("wf_r", 0.12, 3.1, 0.1, wx + 2.12, 4.3, 11.94, trimM);
+                wallBox("wf_m", 0.07, 2.8, 0.06, wx, 4.3, 11.94, trimM);
+            });
+            // ATAP / plafon solid
+            const ceilM = new BABYLON.StandardMaterial("ceilm", scene);
+            ceilM.diffuseColor = new BABYLON.Color3(0.10, 0.10, 0.12);
+            wallBox("ceil", 34.6, 0.3, 24.6, 0, 8.15, 0, ceilM);
+            // panel lampu di plafon
+            const panelM = new BABYLON.StandardMaterial("panelm", scene);
+            panelM.emissiveColor = new BABYLON.Color3(0.97, 0.97, 0.97);
+            [[-8, -5], [8, -5], [-8, 5], [8, 5]].forEach(([px, pz], pi) => {
+                const panel = BABYLON.MeshBuilder.CreateBox("panel" + pi, {width: 4.4, height: 0.08, depth: 2.2}, scene);
+                panel.position.set(px, 7.94, pz); panel.material = panelM;
+            });
+
+            // ===== AKSESORIS RUANGAN =====
+            // jam dinding di dinding belakang
+            const clockFace = BABYLON.MeshBuilder.CreateCylinder("clock", {height: 0.08, diameter: 1.1}, scene);
+            clockFace.rotation.x = Math.PI / 2; clockFace.position.set(-13, 5.7, -11.9);
+            const clockM = new BABYLON.StandardMaterial("clockm", scene);
+            clockM.diffuseColor = new BABYLON.Color3(0.95, 0.95, 0.97); clockFace.material = clockM;
+            wallBox("clockH", 0.07, 0.38, 0.05, -13, 5.88, -11.83, trimM);
+            const clockMin = wallBox("clockMin", 0.05, 0.3, 0.05, -12.88, 5.78, -11.83, trimM);
+            clockMin.rotation.z = -0.7;
+            // rak buku di dinding depan kiri + buku warna-warni
+            const shelfM = new BABYLON.StandardMaterial("shelfm", scene);
+            shelfM.diffuseColor = new BABYLON.Color3(0.16, 0.16, 0.18);
+            wallBox("shelfBack", 3.4, 3.6, 0.12, -13.5, 1.8, 11.9, shelfM);
+            [0.35, 1.45, 2.55, 3.55].forEach((sy) => wallBox("shelf", 3.4, 0.09, 0.55, -13.5, sy, 11.62, shelfM));
+            wallBox("shelfL", 0.09, 3.6, 0.55, -15.16, 1.8, 11.62, shelfM);
+            wallBox("shelfR", 0.09, 3.6, 0.55, -11.84, 1.8, 11.62, shelfM);
+            const bookCols = [0.75, 0.3, 0.55, 0.9, 0.45, 0.65, 0.35, 0.8, 0.5, 0.7, 0.4, 0.6];
+            let bIdx = 0;
+            [0.35, 1.45, 2.55].forEach((sy) => {
+                let bx = -15.0;
+                while (bx < -12.1) {
+                    const bw = 0.16 + ((bIdx * 7) % 3) * 0.05, bh = 0.55 + ((bIdx * 13) % 4) * 0.09;
+                    const bm = new BABYLON.StandardMaterial("book" + bIdx, scene);
+                    const c = bookCols[bIdx % bookCols.length];
+                    bm.diffuseColor = new BABYLON.Color3(c, 0.35 + (bIdx % 3) * 0.15, 0.9 - c * 0.5);
+                    wallBox("book" + bIdx, bw, bh, 0.34, bx + bw / 2, sy + 0.05 + bh / 2, 11.62, bm);
+                    bx += bw + 0.03; bIdx++;
+                }
+            });
+            // sofa santai di dinding depan kanan
+            const sofaM = new BABYLON.StandardMaterial("sofam", scene);
+            sofaM.diffuseColor = new BABYLON.Color3(0.20, 0.20, 0.24);
+            wallBox("sofaSeat", 3.6, 0.55, 1.15, 12.5, 0.42, 10.9, sofaM);
+            wallBox("sofaBack", 3.6, 1.0, 0.3, 12.5, 1.05, 11.55, sofaM);
+            wallBox("sofaArmL", 0.35, 0.45, 1.15, 10.85, 0.95, 10.9, sofaM);
+            wallBox("sofaArmR", 0.35, 0.45, 1.15, 14.15, 0.95, 10.9, sofaM);
+            // meja kopi kecil di depan sofa
+            wallBox("ctable", 1.6, 0.08, 0.8, 12.5, 0.42, 9.4, trimM);
+            wallBox("ctableLeg", 0.08, 0.4, 0.08, 12.5, 0.2, 9.4, trimM);
+
+            // strip cahaya emas di tepi lantai
+            [[-16.6], [16.6]].forEach(([x]) => {
+                const strip = BABYLON.MeshBuilder.CreateBox("strip" + x, {width: 0.12, height: 0.06, depth: 24}, scene);
+                strip.position.set(x, 0.03, 0);
+                const smat = new BABYLON.StandardMaterial("smat" + x, scene);
+                smat.emissiveColor = new BABYLON.Color3(0.35, 0.85, 1.0);
+                strip.material = smat;
+            });
+
+            const whiteboard = BABYLON.MeshBuilder.CreateBox("wb", {width: 4, height: 2, depth: 0.05}, scene);
+            whiteboard.position.set(-8, 3.5, -11.75);
+            whiteboard.material = new BABYLON.StandardMaterial("wbm", scene);
+            whiteboard.material.diffuseColor = new BABYLON.Color3(0.95, 0.95, 0.95);
+
+            // ---- dekorasi mewah: bingkai emas, potret Founder, panel dinding, chandelier ----
+            const goldM = new BABYLON.StandardMaterial("goldm", scene);
+            goldM.diffuseColor = new BABYLON.Color3(0.09, 0.09, 0.10);
+            goldM.specularColor = new BABYLON.Color3(0.5, 0.5, 0.55);
+
+            // potret Founder & CEO di dinding (bingkai emas, foto jelas di depan) — bingkai & foto SELALU sepasang di x yang sama
+            const frameParts = [
+                {w: 2.0, h: 0.12, x: 7.4, y: 4.28},
+                {w: 2.0, h: 0.12, x: 7.4, y: 2.02},
+                {w: 0.12, h: 2.38, x: 6.46, y: 3.15},
+                {w: 0.12, h: 2.38, x: 8.34, y: 3.15},
+            ];
+            frameParts.forEach((fp, fi) => {
+                const fb = BABYLON.MeshBuilder.CreateBox("frame" + fi, {width: fp.w, height: fp.h, depth: 0.1}, scene);
+                fb.position.set(fp.x, fp.y, -11.88); fb.material = goldM;
+            });
+            const portrait = BABYLON.MeshBuilder.CreatePlane("portrait", {width: 1.8, height: 2.0}, scene);
+            portrait.position.set(7.4, 3.15, -11.82);
+            // FOTO FOUNDER via GUI Image — jalur render yang sama dengan label nama & bubble chat agen
+            // (terbukti tampil di browser Insan; tekstur canvas biasa tampil blank di sana).
+            let portraitImgState = 'pending';
+            try {
+                const portUI = BABYLON.GUI.AdvancedDynamicTexture.CreateForMesh(portrait, 512, 512);
+                portUI.uScale = -1; portUI.uOffset = 1;   // foto di plane tampil mirror — balik arahnya
+                const portBox = new BABYLON.GUI.Rectangle();
+                portBox.background = "#14213d"; portBox.thickness = 0;
+                portUI.addControl(portBox);
+                const portPanel = new BABYLON.GUI.StackPanel();
+                portBox.addControl(portPanel);
+                const portImgWrap = new BABYLON.GUI.Rectangle();
+                portImgWrap.height = "392px"; portImgWrap.thickness = 0; portImgWrap.background = "#00000000";
+                portPanel.addControl(portImgWrap);
+                const portCap = new BABYLON.GUI.TextBlock();
+                portCap.text = "★\nFOUNDER"; portCap.color = "#f5c542"; portCap.fontSize = 64; portCap.fontStyle = "bold";
+                portImgWrap.addControl(portCap);
+                const portImg = new BABYLON.GUI.Image("founderImg", "/game/founder.png");
+                portImg.stretch = BABYLON.GUI.Image.STRETCH_FILL;
+                portImgWrap.addControl(portImg);
+                // tulisan CEO di BAWAH foto — timbul, gaya sama seperti plang PT AI
+                const ceoText = new BABYLON.GUI.TextBlock();
+                ceoText.text = "CEO"; ceoText.color = "#f5c542"; ceoText.fontSize = 76; ceoText.fontStyle = "bold"; ceoText.height = "120px";
+                ceoText.shadowColor = "#3a2a00"; ceoText.shadowOffsetX = 4; ceoText.shadowOffsetY = 4; ceoText.shadowBlur = 0;
+                portPanel.addControl(ceoText);
+                portraitImgState = 'gui-image';
+                window.__portGuiOk = true;
+            } catch (e) {
+                portraitImgState = 'exception';
+                const portM = new BABYLON.StandardMaterial("portm", scene);
+                portM.diffuseColor = new BABYLON.Color3(0.08, 0.13, 0.24); portM.disableLighting = true;
+                portrait.material = portM;
+            }
+
+            // LOGO dari Insan — emblem lingkaran DI ATAS tulisan PT AI (background sudah dihapus jadi transparan)
+            const logoPlane = BABYLON.MeshBuilder.CreatePlane("logoPlane", {width: 1.4, height: 1.4}, scene);
+            logoPlane.position.set(0, 6.85, -11.80);
+            try {
+                const logoUI = BABYLON.GUI.AdvancedDynamicTexture.CreateForMesh(logoPlane, 512, 512);
+                logoUI.uScale = -1; logoUI.uOffset = 1;
+                const logoBox = new BABYLON.GUI.Rectangle();
+                logoBox.background = "#00000000"; logoBox.thickness = 0;
+                logoUI.addControl(logoBox);
+                const logoImg = new BABYLON.GUI.Image("logoImg", "/game/logo.png");
+                logoImg.stretch = BABYLON.GUI.Image.STRETCH_FILL;
+                logoBox.addControl(logoImg);
+                window.__logoGuiOk = true;
+            } catch (e) {}
+
+            // PLANG DINDING via GUI (jalur render yang sama dengan label agen — terbukti tampil)
+            const sign = BABYLON.MeshBuilder.CreatePlane("sign", {width: 5.4, height: 1.9}, scene);
+            sign.position.set(0, 6.02, -11.85);
+            try {
+                const signUI = BABYLON.GUI.AdvancedDynamicTexture.CreateForMesh(sign, 1024, 512);
+                signUI.uScale = -1; signUI.uOffset = 1;   // teks GUI di plane tampil mirror — balik arahnya
+                const signBox = new BABYLON.GUI.Rectangle();
+                signBox.background = "#00000000"; signBox.thickness = 0;   // TANPA background — tulisannya saja yang tampil
+                signUI.addControl(signBox);
+                const signText = new BABYLON.GUI.TextBlock();
+                signText.text = "PT AI • ASLI INSAN";
+                signText.color = "#f5c542"; signText.fontSize = 84; signText.fontStyle = "bold";
+                // efek TIMBUL: bayangan tegas di belakang huruf
+                signText.shadowColor = "#3a2a00"; signText.shadowOffsetX = 5; signText.shadowOffsetY = 5; signText.shadowBlur = 0;
+                signBox.addControl(signText);
+                window.__signGuiOk = true;
+            } catch (e) {
+                const signM = new BABYLON.StandardMaterial("signm", scene);
+                signM.diffuseColor = new BABYLON.Color3(0.05, 0.08, 0.16); signM.disableLighting = true;
+                sign.material = signM;
+            }
+
+            // LAYAR PRESENTASI: gantung dua sisi di atas meja tengah.
+            // Isinya mengikuti arus tugas: standby -> tugas baru (Dimas menjelaskan) ->
+            // checklist progres tim -> hasil akhir. Digambar ulang tiap ada pesan WS relevan.
+            presTexs = [];   // layar sekarang dirender via GUI (lihat di bawah) — tekstur canvas lama pensiun
+            function wrapTxt(t, n) {
+                const words = String(t || '').split(/\s+/).filter(Boolean);
+                const lines = []; let cur = '';
+                for (const w of words) {
+                    if ((cur + ' ' + w).trim().length > n) { if (cur) lines.push(cur); cur = w; }
+                    else cur = (cur + ' ' + w).trim();
+                }
+                if (cur) lines.push(cur);
+                return lines;
+            }
+            // Isi layar ditulis ke kontrol GUI (TextBlock) — bukan canvas lagi
+            let presTitleTB = null, presBodyTB = null;
+            drawPresImpl = function() {
+                if (!presTitleTB || !presBodyTB) return;
+                const stateLabel = { tugas: '📌 ditugaskan', kerja: '🔨 bekerja…', selesai: '✅ selesai' };
+                let title = '', body = '', titleColor = '#f5c542';
+                if (pres.phase === 'standby') {
+                    title = 'PT AI';
+                    body = 'Tim siap menerima tugas dari Insan.\n\nPT AI • Dimas (PM) memimpin:\nFikri • Putri • Agus • Jajang • Maya • Dewi • Satria';
+                } else if (pres.phase === 'presentasi') {
+                    title = '📋 TUGAS BARU DARI INSAN';
+                    body = wrapTxt(pres.task, 44).slice(0, 4).join('\n') + '\n\nDimas sedang menjelaskan rencana ke tim…';
+                } else if (pres.phase === 'bekerja' || pres.phase === 'rangkum') {
+                    title = pres.phase === 'rangkum' ? '📝 ICUN MENYUSUN LAPORAN AKHIR' : '⚙️ TIM SEDANG BEKERJA';
+                    body = ["YOGA", "DEVI", "IT", "UI", "BA", "SEC", "QC"].map(id => {
+                        const e = agentMap[id];
+                        const nm = e ? e.data.name : id;
+                        const em = e ? (e.data.emoji || '•') : '•';
+                        return `${em} ${nm} — ${stateLabel[pres.checks[id]] || '⏳ menunggu'}`;
+                    }).join('\n');
+                } else if (pres.phase === 'selesai') {
+                    title = '🎉 TUGAS SELESAI'; titleColor = '#4ade80';
+                    body = wrapTxt(pres.result, 48).slice(0, 6).join('\n') + '\n\nLaporan lengkap terkirim ke WhatsApp Insan 📱';
+                }
+                presTitleTB.text = title;
+                presTitleTB.color = titleColor;
+                presBodyTB.text = body;
+            };
+            // TV menempel di DINDING DEPAN ruangan (bawah plang PT AI) — Dimas presentasi
+            // dari meja tengah menghadap tim, layarnya terbaca jelas dari arah kamera.
+            const presFrame = BABYLON.MeshBuilder.CreateBox("presFrameBox", {width: 7.3, height: 3.3, depth: 0.15}, scene);
+            presFrame.position.set(0, 3.25, -11.86);
+            presFrame.material = mat(scene, "presFrame", new BABYLON.Color3(0.08, 0.09, 0.13));
+            // Layarnya sendiri: plane + GUI (header, judul & isi sebagai TextBlock)
+            const presScr = BABYLON.MeshBuilder.CreatePlane("presScr0", {width: 7.0, height: 3.0}, scene);
+            presScr.position.set(0, 3.25, -11.77);
+            try {
+                const presUI = BABYLON.GUI.AdvancedDynamicTexture.CreateForMesh(presScr, 1024, 512);
+                presUI.uScale = -1; presUI.uOffset = 1;   // teks GUI di plane tampil mirror — balik arahnya
+                const presBox = new BABYLON.GUI.Rectangle();
+                presBox.background = "#0b1226"; presBox.color = "#f5c542"; presBox.thickness = 5;
+                presUI.addControl(presBox);
+                const presPanel = new BABYLON.GUI.StackPanel();
+                presPanel.paddingTop = "16px"; presPanel.paddingLeft = "38px"; presPanel.paddingRight = "38px";
+                presBox.addControl(presPanel);
+                const presHead = new BABYLON.GUI.TextBlock();
+                presHead.text = "LAYAR PRESENTASI — KANTOR PT AI"; presHead.color = "#8ab4ff"; presHead.fontSize = 27; presHead.height = "42px";
+                presHead.textHorizontalAlignment = BABYLON.GUI.Control.HORIZONTAL_ALIGNMENT_LEFT;
+                presPanel.addControl(presHead);
+                const presDiv = new BABYLON.GUI.Rectangle();
+                presDiv.height = "4px"; presDiv.background = "#f5c542"; presDiv.thickness = 0;
+                presDiv.paddingTop = "6px"; presDiv.paddingBottom = "10px";
+                presPanel.addControl(presDiv);
+                presTitleTB = new BABYLON.GUI.TextBlock();
+                presTitleTB.color = "#f5c542"; presTitleTB.fontSize = 52; presTitleTB.fontStyle = "bold"; presTitleTB.height = "96px";
+                presTitleTB.textHorizontalAlignment = BABYLON.GUI.Control.HORIZONTAL_ALIGNMENT_LEFT;
+                presTitleTB.textWrapping = true;
+                presPanel.addControl(presTitleTB);
+                presBodyTB = new BABYLON.GUI.TextBlock();
+                presBodyTB.color = "#e8edf5"; presBodyTB.fontSize = 33; presBodyTB.height = "306px"; presBodyTB.lineSpacing = "10px";
+                presBodyTB.textHorizontalAlignment = BABYLON.GUI.Control.HORIZONTAL_ALIGNMENT_LEFT;
+                presBodyTB.textVerticalAlignment = BABYLON.GUI.Control.VERTICAL_ALIGNMENT_TOP;
+                presBodyTB.textWrapping = true;
+                presPanel.addControl(presBodyTB);
+                window.__presGuiOk = true;
+            } catch (e) {
+                const presMat = new BABYLON.StandardMaterial("presM0", scene);
+                presMat.diffuseColor = new BABYLON.Color3(0.04, 0.07, 0.15); presMat.disableLighting = true;
+                presScr.material = presMat;
+            }
+            window.__presMesh = presScr;   // kait buat pengujian otomatis
+            drawPres();
+            // gambar ulang isi layar sekali lagi setelah scene siap penuh
+            setTimeout(() => { try { drawPres(); } catch (e) {} }, 2000);
+            // DIAGNOSIS KLIEN: halaman melapor balik status WebGL & tekstur ke server —
+            // buat menelusuri kenapa foto/plang/TV bisa blank di browser tertentu.
+            const clientDiag = (tag) => {
+                try {
+                    const payload = {
+                        tag, build: 'gui-20201020',
+                        ua: navigator.userAgent,
+                        webgl: engine.webGLVersion || 0,
+                        babylon: (window.BABYLON && BABYLON.Engine && BABYLON.Engine.Version) || '?',
+                        maxTex: (engine.getCaps && engine.getCaps().maxTextureSize) || 0,
+                        signReady: !!window.__signGuiOk,
+                        presReady: !!window.__presGuiOk,
+                        portraitImg: portraitImgState,
+                        portraitTexReady: !!window.__portGuiOk,
+                        href: location.href,
+                    };
+                    fetch('/api/client-diag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)}).catch(() => {});
+                } catch (e) {}
+            };
+            setTimeout(() => clientDiag('t6'), 6000);
+            setTimeout(() => clientDiag('t14'), 14000);
+
+            // BENDERA BERDIRI mengapit dinding depan: Indonesia (kiri) & INTELEGEND (kanan)
+            function makeFlagPole(x, dirX, isIndo) {
+                const poleM = mat(scene, "poleM" + x, new BABYLON.Color3(0.30, 0.31, 0.34));
+                const pole = BABYLON.MeshBuilder.CreateCylinder("pole" + x, {height: 3.4, diameter: 0.07, tessellation: 10}, scene);
+                pole.position.set(x, 1.7, -11.15); pole.material = poleM;
+                const pbase = BABYLON.MeshBuilder.CreateCylinder("pbase" + x, {height: 0.07, diameterTop: 0.3, diameterBottom: 0.36, tessellation: 16}, scene);
+                pbase.position.set(x, 0.035, -11.15); pbase.material = poleM;
+                const ballM = new BABYLON.StandardMaterial("ballM" + x, scene);
+                ballM.diffuseColor = new BABYLON.Color3(0.80, 0.82, 0.85);
+                ballM.emissiveColor = new BABYLON.Color3(0.22, 0.23, 0.25);
+                const ball = BABYLON.MeshBuilder.CreateSphere("pball" + x, {diameter: 0.13}, scene);
+                ball.position.set(x, 3.47, -11.15); ball.material = ballM;
+                const fx = x + dirX * 0.87;   // pusat kain bendera (menjulur keluar dari tiang)
+                if (isIndo) {
+                    const redM = mat(scene, "indoRed", new BABYLON.Color3(0.85, 0.03, 0.06));
+                    redM.emissiveColor = new BABYLON.Color3(0.22, 0.01, 0.02);
+                    const whtM = mat(scene, "indoWht", new BABYLON.Color3(0.94, 0.94, 0.94));
+                    whtM.emissiveColor = new BABYLON.Color3(0.16, 0.16, 0.16);
+                    const r = BABYLON.MeshBuilder.CreateBox("indoR", {width: 1.7, height: 0.55, depth: 0.03}, scene);
+                    r.position.set(fx, 3.02, -11.15); r.material = redM;
+                    const w = BABYLON.MeshBuilder.CreateBox("indoW", {width: 1.7, height: 0.55, depth: 0.03}, scene);
+                    w.position.set(fx, 2.47, -11.15); w.material = whtM;
+                    return r;
+                }
+                // BENDERA BLACK HAT HACKER (pilihan Insan, menggantikan Intelegend):
+                // kain hitam polos + tulisan putih tegas, persis desain dari foto Insan.
+                const cloth = BABYLON.MeshBuilder.CreateBox("bhCloth", {width: 1.7, height: 1.1, depth: 0.03}, scene);
+                cloth.position.set(fx, 2.75, -11.15);
+                cloth.material = mat(scene, "bhClothM", new BABYLON.Color3(0.02, 0.02, 0.02));
+                const face = BABYLON.MeshBuilder.CreatePlane("bhFace", {width: 1.66, height: 1.06}, scene);
+                face.position.set(fx, 2.75, -11.12);
+                try {
+                    const bhUI = BABYLON.GUI.AdvancedDynamicTexture.CreateForMesh(face, 512, 340);
+                    bhUI.uScale = -1; bhUI.uOffset = 1;   // anti mirror
+                    const bhBox = new BABYLON.GUI.Rectangle();
+                    bhBox.background = "#050505"; bhBox.thickness = 0;
+                    bhUI.addControl(bhBox);
+                    const bhPanel = new BABYLON.GUI.StackPanel();
+                    bhPanel.paddingLeft = "52px";
+                    bhBox.addControl(bhPanel);
+                    const bhT1 = new BABYLON.GUI.TextBlock();
+                    bhT1.text = "BLACK HAT"; bhT1.color = "#ffffff"; bhT1.fontSize = 62; bhT1.fontStyle = "bold"; bhT1.height = "88px";
+                    bhT1.textHorizontalAlignment = BABYLON.GUI.Control.HORIZONTAL_ALIGNMENT_LEFT;
+                    bhPanel.addControl(bhT1);
+                    const bhT2 = new BABYLON.GUI.TextBlock();
+                    bhT2.text = "HACKER"; bhT2.color = "#ffffff"; bhT2.fontSize = 62; bhT2.fontStyle = "bold"; bhT2.height = "88px";
+                    bhT2.textHorizontalAlignment = BABYLON.GUI.Control.HORIZONTAL_ALIGNMENT_LEFT;
+                    bhPanel.addControl(bhT2);
+                    const bhT3 = new BABYLON.GUI.TextBlock();
+                    bhT3.text = "- - - - -"; bhT3.color = "#ffffff"; bhT3.fontSize = 30; bhT3.height = "42px";
+                    bhT3.textHorizontalAlignment = BABYLON.GUI.Control.HORIZONTAL_ALIGNMENT_LEFT;
+                    bhPanel.addControl(bhT3);
+                } catch (e) {}
+                return cloth;
+            }
+            const flagIndo = makeFlagPole(-4.15, -1, true);
+            const flagInte = makeFlagPole(4.15, 1, false);
+            window.__flags = [flagIndo, flagInte];   // kait buat pengujian otomatis
+
+            // BENDERA MINI DI MEJA TENGAH: dua stand, tiap stand Indonesia + Intelegend bersilang
+            function makeDeskFlags(x, z) {
+                const g = new BABYLON.TransformNode("deskFlag" + x);
+                g.position.set(x, 0.84, z);
+                const bs = BABYLON.MeshBuilder.CreateCylinder("dfb" + x, {height: 0.035, diameter: 0.2, tessellation: 16}, scene);
+                bs.position.y = 0.018; bs.parent = g;
+                bs.material = mat(scene, "dfBase" + x, new BABYLON.Color3(0.10, 0.10, 0.11));
+                const poleMiniM = mat(scene, "dfPole" + x, new BABYLON.Color3(0.72, 0.74, 0.77));
+                const mkMini = (tilt, isIndo, tag) => {
+                    const pivot = new BABYLON.TransformNode("dfp" + x + tag);
+                    pivot.position.y = 0.03; pivot.rotation.z = tilt; pivot.parent = g;
+                    const p = BABYLON.MeshBuilder.CreateCylinder("dfpl" + x + tag, {height: 0.52, diameter: 0.016, tessellation: 8}, scene);
+                    p.position.y = 0.26; p.parent = pivot; p.material = poleMiniM;
+                    const dirS = tilt > 0 ? -1 : 1;   // kain menjulur menjauhi tengah stand
+                    if (isIndo) {
+                        const topM2 = mat(scene, "dfRed" + x + tag, new BABYLON.Color3(0.85, 0.03, 0.06));
+                        const botM2 = mat(scene, "dfWht" + x + tag, new BABYLON.Color3(0.94, 0.94, 0.94));
+                        const t1 = BABYLON.MeshBuilder.CreateBox("dfT" + x + tag, {width: 0.3, height: 0.09, depth: 0.012}, scene);
+                        t1.position.set(dirS * 0.155, 0.465, 0); t1.parent = pivot; t1.material = topM2;
+                        const t2 = BABYLON.MeshBuilder.CreateBox("dfB" + x + tag, {width: 0.3, height: 0.09, depth: 0.012}, scene);
+                        t2.position.set(dirS * 0.155, 0.375, 0); t2.parent = pivot; t2.material = botM2;
+                    } else {
+                        // bendera meja BLACK HAT HACKER (seperti foto Insan): kain hitam mini + tulisan putih GUI
+                        const cloth = BABYLON.MeshBuilder.CreateBox("dfBH" + x + tag, {width: 0.32, height: 0.19, depth: 0.012}, scene);
+                        cloth.position.set(dirS * 0.165, 0.42, 0); cloth.parent = pivot;
+                        cloth.material = mat(scene, "dfBlk" + x + tag, new BABYLON.Color3(0.02, 0.02, 0.02));
+                        const face = BABYLON.MeshBuilder.CreatePlane("dfBHF" + x + tag, {width: 0.3, height: 0.17}, scene);
+                        face.position.set(dirS * 0.165, 0.42, 0.012); face.parent = pivot;
+                        try {
+                            const bhUI = BABYLON.GUI.AdvancedDynamicTexture.CreateForMesh(face, 256, 128);
+                            bhUI.uScale = -1; bhUI.uOffset = 1;
+                            const bhBox = new BABYLON.GUI.Rectangle();
+                            bhBox.background = "#050505"; bhBox.thickness = 0;
+                            bhUI.addControl(bhBox);
+                            const bhT = new BABYLON.GUI.TextBlock();
+                            bhT.text = "BLACK HAT\nHACKER"; bhT.color = "#ffffff"; bhT.fontSize = 34; bhT.fontStyle = "bold";
+                            bhBox.addControl(bhT);
+                        } catch (e) {}
+                    }
+                };
+                mkMini(0.3, true, 'a');    // Indonesia condong kiri
+                mkMini(-0.3, false, 'b');  // Intelegend condong kanan
+                return g;
+            }
+            const deskFlag1 = makeDeskFlags(-2.0, 1.15);
+            const deskFlag2 = makeDeskFlags(2.0, 1.15);
+            window.__deskFlags = [deskFlag1, deskFlag2];   // kait buat pengujian otomatis
+
+            // tanaman hias di sudut ruangan
+            [[16.3, 11.3], [-16.3, 11.3], [16.3, -11.3]].forEach(([px, pz], pi) => {
+                const pot = BABYLON.MeshBuilder.CreateCylinder("pot" + pi, {height: 0.5, diameterTop: 0.55, diameterBottom: 0.4}, scene);
+                pot.position.set(px, 0.25, pz);
+                const potM = new BABYLON.StandardMaterial("potm" + pi, scene);
+                potM.diffuseColor = new BABYLON.Color3(0.13, 0.13, 0.15); pot.material = potM;
+                const leaf = BABYLON.MeshBuilder.CreateSphere("leaf" + pi, {diameter: 1.1}, scene);
+                leaf.position.set(px, 1.1, pz);
+                const leafM = new BABYLON.StandardMaterial("leafm" + pi, scene);
+                leafM.diffuseColor = new BABYLON.Color3(0.16, 0.45, 0.22); leaf.material = leafM;
+            });
+
+            // dispenser galon di sudut belakang kiri
+            const disp = BABYLON.MeshBuilder.CreateBox("disp", {width: 0.45, height: 0.9, depth: 0.45}, scene);
+            disp.position.set(-16.3, 0.45, -11.3);
+            const dispM = new BABYLON.StandardMaterial("dispm", scene);
+            dispM.diffuseColor = new BABYLON.Color3(0.9, 0.92, 0.95); disp.material = dispM;
+            const galon = BABYLON.MeshBuilder.CreateCylinder("galon", {height: 0.55, diameterTop: 0.28, diameterBottom: 0.34}, scene);
+            galon.position.set(-16.3, 1.18, -11.3);
+            const galM = new BABYLON.StandardMaterial("galm", scene);
+            galM.diffuseColor = new BABYLON.Color3(0.25, 0.5, 0.9); galM.alpha = 0.85; galon.material = galM;
+
+            // chandelier di atas meja konferensi (digantung dari plafon baru y=8)
+            const chain = BABYLON.MeshBuilder.CreateCylinder("chain", {height: 2.8, diameter: 0.04}, scene);
+            chain.position.set(0, 6.6, 0); chain.material = goldM;
+            const chandM = new BABYLON.StandardMaterial("chandm", scene);
+            chandM.emissiveColor = new BABYLON.Color3(1.0, 0.97, 0.90);
+            const chandBall = BABYLON.MeshBuilder.CreateSphere("chball", {diameter: 0.5}, scene);
+            chandBall.position.set(0, 5.2, 0); chandBall.material = chandM;
+            for (let ci = 0; ci < 6; ci++) {
+                const la = (ci / 6) * Math.PI * 2;
+                const lamp = BABYLON.MeshBuilder.CreateSphere("lamp" + ci, {diameter: 0.16}, scene);
+                lamp.position.set(Math.cos(la) * 0.9, 5.05, Math.sin(la) * 0.9);
+                lamp.material = chandM;
+            }
+            const chandLight = new BABYLON.PointLight("chandl", new BABYLON.Vector3(0, 4.8, 0), scene);
+            chandLight.diffuse = new BABYLON.Color3(1, 0.88, 0.7); chandLight.intensity = 0.55;
+
+            // meja konferensi + hologram
+            const holo = createConferenceTable(scene);
+
+            // 8 meja kerja + laptop: 4 di dinding kiri, 4 di dinding kanan
+            // tiap agen dapat 1 meja + 1 kursi sendiri (dipakai saat ada tugas)
+            // urutan: 0-3 dinding kiri, 4-7 dinding kanan (sama dengan nomor obstacle)
+            const DESKS = [];
+            [-8.4, -2.8, 2.8, 8.4].forEach((dz, di) => {
+                createLaptopDesk(-15.3, dz, Math.PI / 2, scene, di + 1);
+                DESKS.push({x: -15.3, z: dz, chairX: -14.4, chairZ: dz, chairRot: -Math.PI / 2});
+            });
+            [-8.4, -2.8, 2.8, 8.4].forEach((dz, di) => {
+                createLaptopDesk(15.3, dz, -Math.PI / 2, scene, di + 5);
+                DESKS.push({x: 15.3, z: dz, chairX: 14.4, chairZ: dz, chairRot: Math.PI / 2});
+            });
+            DESKS.forEach((d, di) => createChair(d.chairX, d.chairZ, d.chairRot, scene, 20 + di));
+
+            // 8 kursi mengelilingi meja tengah (visual) — rumah agen = meja kerja masing-masing
+            const savedData = loadAgentStates();   // pulihkan keadaan sebelum refresh (kalau ada)
+            savedAgents = savedData ? savedData.agents : null;
+            if (savedData) {
+                // kelanjutan tugas & isi layar TV ikut dipulihkan persis
+                if (savedData.taskActive) taskActive = true;
+                if (savedData.pres) {
+                    pres.phase = savedData.pres.phase || 'standby';
+                    pres.task = savedData.pres.task || '';
+                    pres.result = savedData.pres.result || '';
+                    pres.checks = savedData.pres.checks || {};
+                    drawPres();
+                }
+            }
+            roster.forEach((a, i) => {
+                const ang = (i / roster.length) * Math.PI * 2 + Math.PI / 8;
+                const cx = Math.cos(ang) * 4.3, cz = Math.sin(ang) * 4.3;
+                const rotY = Math.atan2(-cx, -cz);
+                createChair(cx, cz, rotY, scene, i);
+                const e = createAgent(a, scene, advancedTexture, i);
+                // spot berdiri Dimas saat menyusun rencana di meja tengah
+                e.tableX = Math.cos(ang) * 3.95; e.tableZ = Math.sin(ang) * 3.95;
+                e.tableRotY = Math.atan2(-e.tableX, -e.tableZ);
+                // kursi briefing sendiri di meja tengah (buat dengerin presentasi Dimas)
+                e.briefX = cx; e.briefZ = cz; e.briefRotY = rotY;
+                e.presX = 0; e.presZ = -9.2; e.presRotY = 0;   // titik presentasi: DI DEPAN MONITOR, menghadap tim
+                const d = DESKS[i];
+                if (d) { e.deskIdx = i; e.workX = d.chairX; e.workZ = d.chairZ; e.workRotY = d.chairRot; }
+                // SIKLUS BARU: rumah/duduk santai = meja kerja sendiri, bukan meja tengah
+                e.homeX = e.workX; e.homeZ = e.workZ; e.homeRotY = e.workRotY; e.faceRotY = e.workRotY;
+                e.targetX = e.homeX; e.targetZ = e.homeZ;
+                e.node.position.set(e.homeX, 0.60, e.homeZ);
+                e.node.rotation.y = e.homeRotY;
+                e.mode = 'sit';
+                agentMap[a.id] = e;
+                // refresh TIDAK memindahkan agen: timpa spawn dengan posisi tersimpan
+                if (savedAgents && savedAgents[a.id]) applySavedState(e, savedAgents[a.id]);
+            });
+
+            let step = 0;
+            let lastT = 0;
+            engine.runRenderLoop(() => {
+                const now = performance.now() / 1000;
+                // delta-time: gerakan & animasi konsisten di semua refresh rate (responsif & mulus)
+                let dt = lastT ? now - lastT : 0.0167;
+                lastT = now;
+                if (dt > 0.05) dt = 0.05;
+                if (dt <= 0) dt = 0.0167;
+                const dt60 = dt * 60;
+                const kf = k => 1 - Math.pow(1 - k, dt60);   // faktor lerp per-frame -> per-detik
+                step += dt * 3;
+
+                // GESER KAMERA PAKAI KEYBOARD: target digeser searah pandang (dibatasi dinding di bawah)
+                {
+                    const f = camera.getDirection(new BABYLON.Vector3(0, 0, 1)); f.y = 0;
+                    if (f.lengthSquared() > 1e-6) {
+                        f.normalize();
+                        const rx = f.z, rz = -f.x;   // vektor kanan kamera (tegak lurus arah pandang)
+                        const sp = 7 * dt;
+                        if (keysDown['KeyW'] || keysDown['ArrowUp']) { camera.target.x += f.x * sp; camera.target.z += f.z * sp; }
+                        if (keysDown['KeyS'] || keysDown['ArrowDown']) { camera.target.x -= f.x * sp; camera.target.z -= f.z * sp; }
+                        if (keysDown['KeyD'] || keysDown['ArrowRight']) { camera.target.x += rx * sp; camera.target.z += rz * sp; }
+                        if (keysDown['KeyA'] || keysDown['ArrowLeft']) { camera.target.x -= rx * sp; camera.target.z -= rz * sp; }
+                        if (keysDown['Equal'] || keysDown['NumpadAdd']) camera.radius -= 12 * dt;
+                        if (keysDown['Minus'] || keysDown['NumpadSubtract']) camera.radius += 12 * dt;
+                        if (camera.radius < 3) camera.radius = 3;
+                    }
+                }
+
+                // KAMERA SELALU DI DALAM RUANGAN: target dibatasi + radius dipotong sesuai arah pandang
+                camera.target.x = Math.max(-12, Math.min(12, camera.target.x));
+                camera.target.z = Math.max(-8.5, Math.min(8.5, camera.target.z));
+                camera.target.y = Math.max(0.3, Math.min(5, camera.target.y));
+                {
+                    const t = camera.target;
+                    const sx = Math.sin(camera.beta) * Math.sin(camera.alpha);
+                    const sy = Math.cos(camera.beta);
+                    const sz = Math.sin(camera.beta) * Math.cos(camera.alpha);
+                    const lim = (tv, sv, lo, hi) => sv > 1e-4 ? (hi - tv) / sv : (sv < -1e-4 ? (lo - tv) / sv : 1e9);
+                    const rMax = Math.min(40,
+                        lim(t.x, sx, -16.3, 16.3), lim(t.z, sz, -11.3, 11.3), lim(t.y, sy, 0.5, 7.4));
+                    if (camera.radius > rMax) camera.radius = Math.max(3, rMax);
+                }
+
+                // sesekali satu agen berdiri & menyapa divisi lain (hanya saat tidak ada tugas)
+                if (!taskActive && !messenger && now - lastMessenger > 30) startMessenger();
+                if (messenger) updateMessenger(now);
+                // hidup mandiri: peregangan / ngopi / jalan santai (hanya saat tidak ada tugas)
+                if (!taskActive && now - lastIdleLife > 25) startIdleLife(now);
+                auditSeats(now);
+
+                Object.values(agentMap).forEach((e, i) => {
+                    updatePlan(e, now);
+
+                    // pose: duduk / berdiri (lerp sendi)
+                    const sitting = e.mode === 'sit';
+                    const tThigh = sitting ? -1.5 : 0;
+                    const tCalf = sitting ? 1.45 : 0.06;
+                    const tArm = sitting ? -0.65 : (e.thinking ? -0.55 : 0);
+                    const tY = sitting ? 0.60 : 0.95;
+                    e.legs.forEach(l => {
+                        l.hip.rotation.x += (tThigh - l.hip.rotation.x) * kf(0.2);
+                        if (!e.walking) l.knee.rotation.x += (tCalf - l.knee.rotation.x) * kf(0.2);
+                    });
+                    e.arms.forEach(ar => {
+                        if (!(e.thinking && !sitting)) ar.sh.rotation.x += (tArm - ar.sh.rotation.x) * kf(0.2);
+                    });
+                    e.node.position.y += (tY - e.node.position.y) * kf(0.1);
+                    if (sitting) {
+                        let dr = (e.faceRotY || e.homeRotY) - e.node.rotation.y;
+                        e.node.rotation.y += dr * kf(0.1);
+                    }
+
+                    // jalan (memutar menghindari barang, tidak menembus)
+                    if (e.mode === 'move') {
+                        const dx = e.targetX - e.node.position.x;
+                        const dz = e.targetZ - e.node.position.z;
+                        const dist = Math.hypot(dx, dz);
+                        if (dist > 0.25) {
+                            e.walking = true;
+                            let mx = dx / dist, mz = dz / dist;
+                            // dorongan menjauhi rintangan + geser menyamping agar bisa memutar
+                            // dua zona: zona keras (pantang masuk) & zona pengaruh (mulai belok)
+                            // sisi memutar ADAPTIF: selalu pilih arah yang searah tujuan (anti muter-muter)
+                            for (const o of OBSTACLES) {
+                                if (e.goingToDesk && o.desk === e.deskIdx) continue;   // meja sendiri boleh didekati
+                                const ox = e.node.position.x - o.x, oz = e.node.position.z - o.z;
+                                const od = Math.hypot(ox, oz);
+                                const hard = o.r + 0.55;
+                                const safe = o.r + 1.2;
+                                if (od < safe && od > 0.001) {
+                                    const t1x = -oz / od, t1z = ox / od;
+                                    const dot = t1x * (dx / dist) + t1z * (dz / dist);
+                                    let side;
+                                    if (Math.abs(dot) > 0.25) side = dot > 0 ? 1 : -1;
+                                    else side = e.avoidSide || 1;
+                                    e.avoidSide = side;
+                                    let radial, tang;
+                                    if (od < hard) { radial = 3.2; tang = 2.2; }       // zona keras: tolak kuat
+                                    else { const w = (safe - od) / (safe - hard); radial = w * 2.4; tang = w * 2.0; }
+                                    mx += (ox / od) * radial + t1x * side * tang;
+                                    mz += (oz / od) * radial + t1z * side * tang;
+                                }
+                            }
+                            const ml = Math.hypot(mx, mz) || 1;
+                            const spd = 4.2 * (now < e.boostUntil ? 1.75 : 1);   // habis disambar petir = jalan kilat
+                            let nx = e.node.position.x + mx / ml * spd * dt;
+                            let nz = e.node.position.z + mz / ml * spd * dt;
+                            nx = Math.max(-16.3, Math.min(16.3, nx));   // jangan tembus dinding
+                            nz = Math.max(-11.3, Math.min(11.3, nz));
+                            e.node.position.x = nx; e.node.position.z = nz;
+                            e.node.rotation.y = Math.atan2(mx, mz);
+                            const sw = Math.sin(step * 8 + i * 1.7);
+                            e.node.position.y = 0.95 + Math.abs(sw) * 0.05;
+                            e.legs.forEach((l, k) => { l.hip.rotation.x = sw * 0.7 * (k === 0 ? 1 : -1); l.knee.rotation.x = Math.max(0.06, -sw * 0.6 * (k === 0 ? 1 : -1)); });
+                            e.arms.forEach((ar, k) => { ar.sh.rotation.x = -sw * 0.4 * (k === 0 ? 1 : -1); });
+                        } else {
+                            e.walking = false;
+                            e.mode = 'stand';
+                            e.avoidSide = 0;
+                        }
+                    } else {
+                        e.walking = false;
+                    }
+
+                    // berpikir: bubble + animasi mengetik + anggukan
+                    const sayActive = now < e.sayUntil;
+                    e.thought.isVisible = e.thinking || sayActive;
+                    if (e.thinking) {
+                        const w = Math.sin(step * 10 + i * 2.1);
+                        e.arms.forEach(ar => { ar.sh.rotation.x = -0.55 + w * 0.35; });
+                        e.head.position.y = 1.06 + Math.abs(w) * 0.03;
+                        if (!sayActive) {
+                            const dots = '.'.repeat(1 + (Math.floor(step * 2 + i) % 3));
+                            e.thoughtTxt.fontSize = 16;
+                            e.thought.height = "34px";
+                            e.thoughtTxt.text = '💭' + dots;
+                        }
+                    } else {
+                        if (!e.walking) e.head.position.y = 1.06;
+                        // hidup: kepala menoleh & status santai berganti-ganti saat idle
+                        if (!e.walking && e.mode === 'sit' && !taskActive) {
+                            e.head.rotation.y = Math.sin(step * 0.6 + i * 2.4) * 0.4;
+                            if (now > e.nextIdle) { e.setStatus(randomIdleFor(e)); e.nextIdle = now + 16 + Math.random() * 14; }
+                        } else {
+                            e.head.rotation.y *= Math.pow(0.9, dt60);
+                        }
+                    }
+                    if (sayActive) e.thoughtTxt.text = e.sayText;
+                });
+
+                holo.rotation.y += 1.2 * dt;
+                scene.render();
+            });
+
+            window.addEventListener("resize", () => engine.resize());
+        }
+
+        // Satu agen menghampiri agen lain, lalu mereka NGOBROL beneran (bubble teks gantian)
+        function startMessenger() {
+            const seated = Object.values(agentMap).filter(e => e.mode === 'sit' && !e.thinking && e.plan.length === 0);
+            if (seated.length < 2) return;
+            const A = seated[(Math.random() * seated.length) | 0];
+            let B = seated[(Math.random() * seated.length) | 0];
+            if (B === A) B = seated[(seated.indexOf(A) + 1) % seated.length];
+            // A berdiri di sisi ruangan dari meja B (jangan sampai masuk ke meja/dinding)
+            const nx = B.homeX - Math.sign(B.homeX) * 1.25, nz = B.homeZ + (Math.random() - 0.5) * 0.4;
+            A.plan.push(
+                {t: 'stand'},
+                {t: 'wait', s: 0.7},
+                {t: 'walk', x: nx, z: nz, st: '💬 mau tanya sesuatu'}
+            );
+            messenger = {a: A, b: B, phase: 'going', lines: null, li: 0, until: 0};
+            lastMessenger = performance.now() / 1000;
+        }
+
+        function updateMessenger(now) {
+            const m = messenger;
+            if (!m) return;
+            if (taskActive) { messenger = null; return; }
+            const A = m.a, B = m.b;
+            if (m.phase === 'going') {
+                // A sudah sampai di sebelah B -> mulai ngobrol, B ikut berdiri
+                if (A.plan.length === 0 && A.mode !== 'move') {
+                    m.phase = 'talk';
+                    m.lines = CHATS[(Math.random() * CHATS.length) | 0];
+                    m.li = 0; m.until = 0;
+                    B.mode = 'stand';
+                }
+                return;
+            }
+            // fase ngobrol: saling menghadap, bicara bergantian
+            A.node.rotation.y = Math.atan2(B.node.position.x - A.node.position.x, B.node.position.z - A.node.position.z);
+            B.node.rotation.y = Math.atan2(A.node.position.x - B.node.position.x, A.node.position.z - B.node.position.z);
+            if (now >= m.until) {
+                if (m.li >= m.lines.length) {
+                    // obrolan selesai: B kasih reaksi spontan, A pulang, B duduk lagi
+                    if (Math.random() < 0.55) B.say(REACTS[(Math.random() * REACTS.length) | 0], 1.8);
+                    A.plan.push({t: 'walk', x: A.homeX, z: A.homeZ, home: true, st: '🚶 kembali duduk'}, {t: 'sit'});
+                    B.mode = 'sit';
+                    messenger = null;
+                    return;
+                }
+                const spk = (m.li % 2 === 0) ? A : B;
+                spk.say(m.lines[m.li], 2.3);
+                spk.setStatus('💬 ' + m.lines[m.li]);
+                m.until = now + 2.4;
+                m.li++;
+            }
+        }
+
+        // Tempat favorit di kantor + kebiasaan khas tiap agen (sesuai karakternya masing-masing)
+        const SPOTS = {
+            galon:   {x: -15.0, z: -10.5, ry: -2.12, st: '💧 ambil minum', say: () => '💧 segar… lanjut lagi'},
+            papan:   {x: -8.0,  z: -10.5, ry: Math.PI, st: '📝 corat-coret di papan', say: () => '📝 alurnya begini…'},
+            tv:      {x: 0.0,   z: -9.6,  ry: Math.PI, st: '📺 cek layar presentasi', say: () => '📺 tampilannya oke nih'},
+            foto:    {x: 7.4,   z: -10.4, ry: Math.PI, st: '🖼️ liat foto founder', say: (e) => e.data.id === 'MUSE' ? '🫡 siap, Bos!' : '🖼️ foto Bos kita nih'},
+            jendela: {x: 0.0,   z: 10.3,  ry: 0, st: '🪟 liat-liat keluar', say: () => '🌤️ di luar cerah ya'},
+            rak:     {x: -13.5, z: 9.0,   ry: 0, st: '📚 cari bacaan', say: () => '📚 buku ini seru nih'},
+            tanaman: {x: 15.2,  z: 10.1,  ry: 0.74, st: '🌿 siram tanaman', say: () => '🌿 tumbuh subur ya'},
+        };
+        const FAVORITES = {
+            MUSE: ['foto', 'tv', 'papan', 'jendela'],
+            YOGA: ['papan', 'galon', 'jendela', 'tv'],
+            DEVI: ['tv', 'jendela', 'papan', 'galon'],
+            QC:   ['tv', 'papan', 'foto', 'galon'],
+            IT:   ['galon', 'tv', 'jendela', 'papan'],
+            UI:   ['foto', 'papan', 'tanaman', 'jendela'],
+            BA:   ['rak', 'jendela', 'galon', 'papan'],
+            SEC:  ['jendela', 'galon', 'foto', 'tv'],
+        };
+
+        // AUDIT KURSI (perintah Insan 22 Okt 2026): agen yang sedang duduk WAJIB pas di
+        // salah satu kursi (meja kerja sendiri / kursi briefing). Geser kecil dirapikan
+        // diam-diam; yang duduk jauh dari kursi mana pun disuruh jalan ke kursinya.
+        let lastSeatAudit = 0;
+        function auditSeats(now) {
+            if (now - lastSeatAudit < 2.5) return;
+            lastSeatAudit = now;
+            Object.values(agentMap).forEach(e => {
+                if (e.mode !== 'sit' || e.plan.length) return;
+                const anchors = [{x: e.workX, z: e.workZ}, {x: e.briefX, z: e.briefZ}];
+                let best = null, bd = 1e9;
+                anchors.forEach(a => { const dd = Math.hypot(a.x - e.node.position.x, a.z - e.node.position.z); if (dd < bd) { bd = dd; best = a; } });
+                if (!best) return;
+                if (bd > 0.15 && bd <= 0.6) {
+                    e.node.position.x = best.x; e.node.position.z = best.z;
+                    e.targetX = best.x; e.targetZ = best.z;
+                } else if (bd > 0.6 && !taskActive) {
+                    e.plan.push({t: 'stand'}, {t: 'walk', x: e.workX, z: e.workZ, desk: true, st: '🚶 ke kursi meja kerja'}, {t: 'sit'});
+                }
+            });
+        }
+
+        // Hidup mandiri: tiap agen hidup seperti manusia — peregangan, mikir sendiri,
+        // atau jalan ke tempat favoritnya sesuai karakternya masing-masing
+        function startIdleLife(now) {
+            const cands = Object.values(agentMap).filter(e => e.mode === 'sit' && !e.thinking && e.plan.length === 0);
+            if (!cands.length) return;
+            const e = cands[(Math.random() * cands.length) | 0];
+            const roll = Math.random();
+            if (roll < 0.20) {
+                e.plan.push({t: 'stand'}, {t: 'wait', s: 0.7}, {t: 'say', txt: '🧘', s: 2.2}, {t: 'sit'});
+                e.setStatus('🧘 peregangan');
+            } else if (roll < 0.40) {
+                // momen mikir sendiri: tetap duduk, pikiran batinnya muncul di bubble
+                const pool = THOUGHTS[e.data.id] || IDLE_TEXTS;
+                const txt = pool[(Math.random() * pool.length) | 0];
+                e.plan.push({t: 'say', txt, s: 3});
+                e.setStatus(txt);
+            } else if (roll < 0.85) {
+                // jalan ke tempat favorit sesuai karakter agen ini
+                const favs = FAVORITES[e.data.id] || ['galon', 'jendela'];
+                const spot = SPOTS[favs[(Math.random() * favs.length) | 0]];
+                e.plan.push({t: 'stand'}, {t: 'wait', s: 0.7},
+                    {t: 'walk', x: spot.x, z: spot.z, st: spot.st},
+                    {t: 'face', ry: spot.ry},
+                    {t: 'say', txt: spot.say(e), s: 2.6},
+                    {t: 'walk', x: e.homeX, z: e.homeZ, st: '🚶 kembali duduk'},
+                    {t: 'sit'});
+            } else {
+                // jalan santai: pilih titik di ring tengah, hindari zona meja kerja
+                let wx = 0, wz = 0;
+                for (let tries = 0; tries < 8; tries++) {
+                    const ang = Math.random() * Math.PI * 2, r = 5.5 + Math.random() * 0.7;
+                    wx = Math.cos(ang) * r; wz = Math.sin(ang) * r;
+                    if (OBSTACLES.every(o => o.r < 1 || Math.hypot(wx - o.x, wz - o.z) > 2.6)) break;
+                }
+                e.plan.push({t: 'stand'}, {t: 'wait', s: 0.7},
+                    {t: 'walk', x: wx, z: wz, st: '🚶 jalan santai'},
+                    {t: 'wait', s: 1.5},
+                    {t: 'walk', x: e.homeX, z: e.homeZ, st: '🚶 kembali duduk'},
+                    {t: 'sit'});
+            }
+            lastIdleLife = now;
+        }
+
+        function updatePlan(e, now) {
+            if (e.planWaitUntil && now < e.planWaitUntil) return;
+            e.planWaitUntil = 0;
+            if (!e.plan.length) return;
+            const s = e.plan[0];
+            if (s.t === 'stand') { e.mode = 'stand'; e.plan.shift(); }
+            else if (s.t === 'face') {
+                // putar badan menghadap arah tertentu (mis. Dimas menghadap meja tengah saat merencanakan)
+                let drr = s.ry - e.node.rotation.y;
+                while (drr > Math.PI) drr -= Math.PI * 2;
+                while (drr < -Math.PI) drr += Math.PI * 2;
+                e.node.rotation.y += drr * 0.3;
+                if (Math.abs(drr) < 0.06) e.plan.shift();
+            }
+            else if (s.t === 'sit') {
+                // DUDUK WAJIB PAS DI KURSI (perintah Insan 22 Okt 2026): tidak ada lagi duduk
+                // di lantai / di posisi acak. Kalau sudah dekat kursi (meja kerja / briefing),
+                // rapikan posisi PERSIS ke tengah kursi itu; kalau masih jauh, jalan dulu ke
+                // kursi meja kerja — jangan duduk di tempat.
+                const anchors = [{x: e.workX, z: e.workZ, ry: e.workRotY}, {x: e.briefX, z: e.briefZ, ry: e.briefRotY}];
+                let best = null, bd = 1e9;
+                anchors.forEach(a => { const dd = Math.hypot(a.x - e.node.position.x, a.z - e.node.position.z); if (dd < bd) { bd = dd; best = a; } });
+                if (best && bd <= 0.6) {
+                    e.node.position.x = best.x; e.node.position.z = best.z;
+                    e.targetX = best.x; e.targetZ = best.z;
+                    if (best.x === e.workX && best.z === e.workZ) e.faceRotY = e.workRotY;
+                    e._sitRetry = false;
+                    e.mode = 'sit'; if (!taskActive) { e.setThinking(false); e.setStatus(randomIdle()); }
+                    e.plan.shift();
+                } else if (!e._sitRetry) {
+                    e._sitRetry = true;
+                    e.plan.unshift({t: 'walk', x: e.workX, z: e.workZ, desk: true, st: '🚶 ke kursi meja kerja'});
+                } else {
+                    // jalan terakhir (benar-benar macet): pindah paksa ke kursi meja kerja —
+                    // tetap lebih benar daripada duduk di lantai.
+                    e._sitRetry = false;
+                    e.node.position.x = e.workX; e.node.position.z = e.workZ;
+                    e.targetX = e.workX; e.targetZ = e.workZ; e.faceRotY = e.workRotY;
+                    e.mode = 'sit'; if (!taskActive) { e.setThinking(false); e.setStatus(randomIdle()); }
+                    e.plan.shift();
+                }
+            }
+            else if (s.t === 'walk') {
+                // tunggu sampai benar-benar tiba (jangan duduk di tengah jalan)
+                e.moveTo(s.x, s.z); if (s.st) e.setStatus(s.st);
+                e.goingToDesk = !!(s.desk || s.home || Math.hypot(s.x - e.homeX, s.z - e.homeZ) < 0.6);
+                if (!s._t0) s._t0 = now;
+                const d = Math.hypot(e.targetX - e.node.position.x, e.targetZ - e.node.position.z);
+                const needD = (s.desk || s.home || s.brief) ? 0.10 : 0.3;   // tujuan kursi: wajib berhenti PAS di kursi, bukan di sebelahnya
+                if (d < needD || now - s._t0 > 14) {
+                    if (s.desk) e.faceRotY = e.workRotY;      // duduk menghadap meja kerja
+                    if (s.home) e.faceRotY = e.homeRotY;      // duduk menghadap meja tengah
+                    if (s.brief) e.faceRotY = (typeof s.faceRy === 'number') ? s.faceRy : e.briefRotY;    // presentasi: menghadap monitor
+                    e.plan.shift(); e.avoidSide = 0; e.goingToDesk = false;
+                }
+            }
+            else if (s.t === 'wait') { e.planWaitUntil = now + s.s; e.plan.shift(); }
+            else if (s.t === 'say') { e.say(s.txt, s.s); e.setStatus(s.txt); e.planWaitUntil = now + s.s; e.plan.shift(); }
+        }
+
+        // SEMUA berkumpul di meja tengah: Dimas berdiri menyusun rencana (presentasi),
+        // anggota lain duduk melingkar di kursi briefing mendengarkan.
+        function gatherForPresentation() {
+            const icun = agentMap["MUSE"];
+            if (icun) {
+                icun.setThinking(true);
+                icun.setStatus(WORK_TEXTS.MUSE);
+                const atPres = icun.mode !== 'sit' && Math.hypot(icun.node.position.x - icun.presX, icun.node.position.z - icun.presZ) < 0.5;
+                if (!atPres) {
+                    icun.plan.length = 0;
+                    icun.plan.push({t: 'stand'}, {t: 'wait', s: 0.35},
+                        {t: 'walk', x: icun.presX, z: icun.presZ, st: '📋 ke depan monitor, susun rencana'},
+                        {t: 'face', ry: icun.presRotY});
+                }
+            }
+            Object.values(agentMap).forEach(o => {
+                if (o.data.id === "MUSE") return;
+                o.setThinking(false);
+                o.setStatus('👂 dengerin presentasi Dimas');
+                const atBrief = o.mode === 'sit' && Math.hypot(o.node.position.x - o.briefX, o.node.position.z - o.briefZ) < 0.5;
+                if (!atBrief) {
+                    o.plan.length = 0;
+                    o.plan.push({t: 'stand'}, {t: 'wait', s: 0.35},
+                        {t: 'walk', x: o.briefX, z: o.briefZ, brief: true, faceRy: Math.PI, st: '🚶 ke meja tengah, dengerin presentasi'},
+                        {t: 'sit'});
+                }
+            });
+        }
+
+        function connectWS() {
+            // ikut port halaman saat ini — tidak hardcode, aman walau port backend berubah
+            const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+            ws = new WebSocket(`${wsProto}://${window.location.host}/ws`);
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.action === "rori_blocked") {
+                    appendLog("⛔ " + (data.message || "Tugas Tim ASEP/Rori ditolak — gerbang akses ditutup Insan."), "text-red-400 font-bold");
+                    return;
+                }
+                const dname = (agentMap[data.agent] && agentMap[data.agent].data.name) || data.agent;
+                appendLog(`${dname}: ${data.status}`, "text-emerald-300");
+
+                if (data.action === "task_received") {
+                    // tugas baru: layar presentasi menyala + semua berkumpul di meja tengah
+                    taskActive = true;
+                    pres.phase = 'presentasi';
+                    pres.task = data.task || '';
+                    pres.result = '';
+                    pres.checks = {};
+                    drawPres();
+                    gatherForPresentation();
+                    // reaksi spontan tim — kantor langsung terasa hidup pas tugas masuk
+                    const reacts = ['👀 tugas baru!', '😲', '💪 siap!', '🫡', '🔥 gas!'];
+                    Object.values(agentMap).filter(o => o.data.id !== "MUSE")
+                        .sort(() => Math.random() - 0.5).slice(0, 3)
+                        .forEach((o, i) => setTimeout(() => o.say(reacts[Math.floor(Math.random() * reacts.length)], 1.6), i * 350));
+                    return;
+                }
+
+                if (data.action === "completed") {
+                    taskActive = false;
+                    pres.phase = 'selesai';
+                    pres.result = data.result || '';
+                    drawPres();
+                    setTimeout(() => { if (!taskActive) { pres.phase = 'standby'; drawPres(); } }, 30000);
+                    Object.values(agentMap).forEach(e => {
+                        setBadge(e, "SIAGA"); e.setThinking(false); e.setStatus(randomIdle());
+                        // tugas selesai: semua kembali ke MEJA KERJA masing-masing
+                        e.plan.length = 0; e.goingToDesk = false;
+                        e.plan.push({t: 'walk', x: e.homeX, z: e.homeZ, home: true, st: '🚶 kembali duduk'}, {t: 'sit'});
+                    });
+                    // selebrasi kecil tim — tugas beres!
+                    const cheers = ['🎉', '👏 mantap!', '🥳', '💪 beres!', '🔥'];
+                    Object.values(agentMap).filter(o => o.data.id !== "MUSE")
+                        .sort(() => Math.random() - 0.5).slice(0, 3)
+                        .forEach((o, i) => setTimeout(() => o.say(cheers[Math.floor(Math.random() * cheers.length)], 1.8), 400 + i * 400));
+                    appendLog("🎉 Pipeline Multi-Agent Selesai! " + (data.result || ""), "text-blue-400 font-bold");
+                    return;
+                }
+
+                if (data.action === "dispatch" && data.agent) {
+                    pres.checks[data.agent] = 'tugas';
+                    // PETIR PENUGASAN: yang ditunjuk langsung tersambar — seketika kerja & bergerak kilat
+                    const tgt = agentMap[data.agent];
+                    if (tgt && tgt.data.id !== "MUSE") {
+                        tgt.strike();
+                        tgt.setThinking(true);
+                        tgt.setStatus(WORK_TEXTS[tgt.data.id] || '💪 langsung kerja!');
+                    }
+                    if (pres.phase === 'presentasi') {
+                        pres.phase = 'bekerja';
+                        // PRESENTASI SELESAI: Dimas langsung kembali ke meja kerjanya & bekerja memantau tim
+                        const icun = agentMap["MUSE"];
+                        if (icun && icun.deskIdx >= 0) {
+                            icun.setThinking(true);
+                            icun.setStatus('💼 memantau & mengoordinasikan tim');
+                            icun.plan.length = 0;
+                            icun.plan.push(
+                                {t: 'walk', x: icun.workX, z: icun.workZ, desk: true, st: '🚶 balik ke meja kerja'},
+                                {t: 'sit'});
+                        }
+                        // PRESENTASI BUBAR: semua anggota juga langsung balik ke meja kerja masing-masing —
+                        // termasuk Budi/QC yang giliran tugasnya paling akhir (jangan nyangkut duduk di kursi briefing)
+                        Object.values(agentMap).forEach(o => {
+                            if (o.data.id === "MUSE" || o.deskIdx < 0) return;
+                            const atDesk2 = o.mode === 'sit' && Math.hypot(o.node.position.x - o.workX, o.node.position.z - o.workZ) < 0.5;
+                            if (!atDesk2) {
+                                o.plan.length = 0; o.planWaitUntil = 0;
+                                o.plan.push({t: 'stand'}, {t: 'wait', s: 0.2},
+                                    {t: 'walk', x: o.workX, z: o.workZ, desk: true, st: '🚶 balik ke meja kerja'},
+                                    {t: 'sit'});
+                            }
+                        });
+                    }
+                    drawPres();
+                }
+                if (data.badge === "SELESAI" && data.agent) {
+                    pres.checks[data.agent] = 'selesai';
+                    drawPres();
+                }
+
+                const e = agentMap[data.agent];
+                if (!e) return;
+                setBadge(e, data.badge || "KERJA");
+                // kalau ada yang lagi ngobrol, bubarkan: kerja lebih penting
+                if (messenger) { messenger.a.plan.length = 0; if (messenger.b.mode === 'stand') messenger.b.mode = 'sit'; messenger = null; }
+
+                if (data.agent === "MUSE" && data.badge === "PLANNING") {
+                    // ATURAN REAL-TIME: Dimas hanya memanggil tim & presentasi kalau ada INSTRUKSI TUGAS BARU.
+                    // Tanpa instruksi baru (termasuk fase rangkuman akhir), TIDAK ada panggilan —
+                    // Dimas & tim tetap bekerja mandiri di meja masing-masing seperti biasa.
+                    taskActive = true;
+                    if ((data.status || '').includes('laporan akhir')) {
+                        pres.phase = 'rangkum';
+                    } else if (pres.phase === 'standby' || pres.phase === 'selesai') {
+                        pres.phase = 'presentasi';
+                        pres.checks = {};
+                        pres.result = '';
+                        if (!pres.task) { const m = (data.status || '').match(/'([^']+)'/); if (m) pres.task = m[1]; }
+                        gatherForPresentation();
+                    }
+                    drawPres();
+                } else {
+                    // rencana selesai / anggota tim: kerja di MEJA KERJA masing-masing
+                    if (pres.checks[data.agent] !== 'selesai') { pres.checks[data.agent] = 'kerja'; drawPres(); }
+                    e.setThinking(true);
+                    e.setStatus(WORK_TEXTS[data.agent] || "💼 bekerja");
+                    if (e.deskIdx >= 0) {
+                        const atDesk = e.mode === 'sit' && Math.hypot(e.node.position.x - e.workX, e.node.position.z - e.workZ) < 0.5;
+                        if (!atDesk) {
+                            const enRoute = e.plan.some(s => s.t === 'walk' && s.desk);
+                            if (!enRoute) {
+                                e.plan.length = 0;
+                                e.plan.push({t: 'stand'}, {t: 'wait', s: 0.35},
+                                    {t: 'walk', x: e.workX, z: e.workZ, desk: true, st: '🚶 ke meja kerja'},
+                                    {t: 'sit'});
+                            }
+                        }
+                    }
+                }
+            };
+
+            ws.onclose = () => {
+                appendLog("[SYSTEM] Koneksi WebSocket terputus. Menyambung ulang...", "text-red-400");
+                setTimeout(connectWS, 3000);
+            };
+        }
+
+        function sendTask() {
+            const val = document.getElementById("taskInput").value;
+            if(!val) return alert("Masukkan instruksi tugas!");
+            if(!ws || ws.readyState !== 1) return alert("WebSocket belum terhubung!");
+            ws.send(JSON.stringify({ action: "start", task: val }));
+            appendLog(`Mengirim Instruksi: "${val}"`, "text-blue-400");
+        }
+
+        setInterval(() => {
+            document.getElementById('office-clock').innerText = `🕒 ${new Date().toTimeString().split(' ')[0]} WIB`;
+        }, 1000);
+
+        fetch('/api/agents')
+            .then(r => r.json())
+            .then(r => {
+                roster = r.team;
+                buildAgentList();
+                initScene();
+                connectWS();
+                setTimeout(reconcileAfterLoad, 2500);
+                appendLog(`[SYSTEM] ${roster.length} agen terhubung. Menunggu instruksi...`, "text-blue-400");
+            })
+            .catch(err => appendLog("[SYSTEM] Gagal memuat data tim: " + err, "text-red-400"));
+    </script>
+</body>
+</html>
